@@ -495,13 +495,7 @@ export function HomeScreen() {
               accessibilityLabel={spot.title}
             >
               <Image
-                source={getServiceListImage(
-                  services.find((service) =>
-                    service.category === spot.categorySlug ||
-                    service.slug?.includes(spot.categorySlug) ||
-                    service.name?.toLowerCase().includes(spot.key)
-                  ) ?? { slug: spot.key === "handyman" ? "electrician" : spot.key }
-                )}
+                source={spot.image}
                 style={styles.spotlightBannerImg}
                 resizeMode="cover"
                 fadeDuration={0}
