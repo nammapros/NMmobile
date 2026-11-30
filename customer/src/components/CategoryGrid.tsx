@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
+  ActivityIndicator,
   Image,
   Modal,
   Pressable,
@@ -9,7 +10,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { HomeIconAssets } from "../assets";
+import { getCategoryImage, HomeIconAssets } from "../assets";
 import { SwipeBackContainer } from "./SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
@@ -30,14 +31,28 @@ interface CategoryTileDef {
 
 const HOME_TILES: CategoryTileDef[] = [
   {
-    key: "ac",
-    label: "AC Service & Repair",
-    imageKey: "ac",
-    categorySlug: "ac",
+    key: "cleaning",
+    label: "Cleaning & Pest Control",
+    imageKey: "deep-cleaning",
+    subs: [
+      { slug: "full-house-cleaning", label: "Full House Cleaning", imageKey: "full-house-cleaning" },
+      { slug: "bathroom-cleaning", label: "Bathroom Cleaning", imageKey: "bathroom-cleaning" },
+      { slug: "kitchen-cleaning", label: "Kitchen Cleaning", imageKey: "kitchen-cleaning" },
+    ],
+  },
+  {
+    key: "handyman",
+    label: "Electrical, Plumbing & Carpentry",
+    imageKey: "handyman",
+    subs: [
+      { slug: "electrician", label: "Electrician", imageKey: "electrician" },
+      { slug: "plumber", label: "Plumber", imageKey: "plumber" },
+      { slug: "carpenter", label: "Carpenter", imageKey: "carpenter" },
+    ],
   },
   {
     key: "appliances",
-    label: "Appliance Services",
+    label: "Home Appliances",
     imageKey: "appliance-services",
     subs: [
       { slug: "ac", label: "AC", imageKey: "ac" },
@@ -49,35 +64,8 @@ const HOME_TILES: CategoryTileDef[] = [
       { slug: "cctv", label: "CCTV", imageKey: "cctv" },
       { slug: "microwave-oven", label: "Microwave", imageKey: "microwave-oven" },
       { slug: "dishwasher", label: "Dishwasher", imageKey: "dishwasher" },
+      { slug: "chimney", label: "Chimney", imageKey: "appliance-services" },
     ],
-  },
-  {
-    key: "deep-cleaning",
-    label: "Deep Cleaning",
-    imageKey: "deep-cleaning",
-    subs: [
-      { slug: "cleaning", label: "Bathroom Cleaning", imageKey: "bathroom-cleaning" },
-      { slug: "cleaning", label: "Kitchen Cleaning", imageKey: "kitchen-cleaning" },
-      { slug: "cleaning", label: "Full House Cleaning", imageKey: "full-house-cleaning" },
-    ],
-  },
-  {
-    key: "electrician",
-    label: "Electrician",
-    imageKey: "electrician",
-    categorySlug: "electrician",
-  },
-  {
-    key: "plumber",
-    label: "Plumber",
-    imageKey: "plumber",
-    categorySlug: "plumber",
-  },
-  {
-    key: "carpenter",
-    label: "Carpenter",
-    imageKey: "carpenter",
-    categorySlug: "carpenter",
   },
   {
     key: "water-tank",
@@ -86,22 +74,33 @@ const HOME_TILES: CategoryTileDef[] = [
     categorySlug: "water-tank-cleaning",
   },
   {
-    key: "sofa",
-    label: "Sofa Repair",
-    imageKey: "sofa-repair",
-    categorySlug: "sofa",
-  },
-  {
     key: "mosquito",
     label: "Mosquito Net",
     imageKey: "mosquito-net",
     categorySlug: "mosquito-net",
   },
+  {
+    key: "sofa",
+    label: "Sofa Repair",
+    imageKey: "sofa-repair",
+    categorySlug: "sofa",
+  },
+  { key: "ac", label: "AC Service & Repair", imageKey: "ac", categorySlug: "ac" },
+  { key: "bathroom", label: "Bathroom Cleaning", imageKey: "bathroom-cleaning", categorySlug: "bathroom-cleaning" },
+  { key: "kitchen", label: "Kitchen Cleaning", imageKey: "kitchen-cleaning", categorySlug: "kitchen-cleaning" },
 ];
 
 export function CategoryGrid() {
-  const { setActiveTab, setSelectedCategorySlug } = useApp();
+  const { catalog, catalogError, loadingCatalog, refreshCatalog, setActiveTab, setSelectedCategorySlug, setSearchQuery } = useApp();
   const [activeSheetTile, setActiveSheetTile] = useState<CategoryTileDef | null>(null);
+  const categories = catalog?.categories ?? [];
+  const activeCategories = new Map(categories.filter((category) => category.is_active !== false).map((category) => [category.slug, category]));
+
+  const navigateToCategory = (slug: string) => {
+    setSelectedCategorySlug(slug);
+    setSearchQuery("");
+    setActiveTab("services");
+  };
 
   const handleTilePress = (tile: CategoryTileDef) => {
     if (tile.subs && tile.subs.length > 0) {
@@ -109,23 +108,32 @@ export function CategoryGrid() {
       return;
     }
     if (tile.categorySlug) {
-      setSelectedCategorySlug(tile.categorySlug);
-      setActiveTab("services");
+      navigateToCategory(tile.categorySlug);
     }
   };
 
   const handleSubSelect = (slug: string) => {
     setActiveSheetTile(null);
-    setSelectedCategorySlug(slug);
-    setActiveTab("services");
+    navigateToCategory(slug);
   };
+
+  const subcategories = activeSheetTile?.subs?.filter((sub) => activeCategories.has(sub.slug)) ?? [];
+  if (activeSheetTile?.key === "cleaning") {
+    for (const category of categories.filter((item) => item.is_active !== false && item.slug.includes("pest"))) {
+      subcategories.push({ slug: category.slug, label: category.name, imageKey: "deep-cleaning" });
+    }
+  }
 
   return (
     <View style={styles.container}>
-      {/* 3-Column Grid matching live site */}
+      {/* Three columns with backend-backed destinations */}
       <View style={styles.grid}>
         {HOME_TILES.map((tile) => {
-          const iconSource = HomeIconAssets[tile.imageKey];
+          const iconSource = getCategoryImage(
+            tile.categorySlug ? activeCategories.get(tile.categorySlug) : undefined,
+            "icon",
+            HomeIconAssets[tile.imageKey]
+          );
           return (
             <Pressable
               key={tile.key}
@@ -138,6 +146,7 @@ export function CategoryGrid() {
                 {iconSource ? (
                   <Image
                     source={iconSource}
+                    defaultSource={HomeIconAssets[tile.imageKey]}
                     style={styles.tileImage}
                     resizeMode="contain"
                     fadeDuration={0}
@@ -146,7 +155,7 @@ export function CategoryGrid() {
                   <Ionicons name="sparkles" size={28} color={colors.primary} />
                 )}
               </View>
-              <Text style={styles.tileLabel} numberOfLines={2}>
+              <Text style={styles.tileLabel} numberOfLines={3}>
                 {tile.label}
               </Text>
             </Pressable>
@@ -190,9 +199,16 @@ export function CategoryGrid() {
               contentContainerStyle={styles.subGridContent}
               showsVerticalScrollIndicator={false}
             >
+              {loadingCatalog && subcategories.length === 0 && <ActivityIndicator color={colors.primary} />}
+              {!loadingCatalog && subcategories.length === 0 && (
+                <View style={styles.emptyState}>
+                  <Text style={styles.emptyText}>{catalogError || "No services available yet."}</Text>
+                  {catalogError && <Pressable onPress={refreshCatalog} accessibilityRole="button"><Text style={styles.retryText}>Try again</Text></Pressable>}
+                </View>
+              )}
               <View style={styles.subGrid}>
-                {activeSheetTile?.subs?.map((sub) => {
-                  const subIconSource = HomeIconAssets[sub.imageKey];
+                {subcategories.map((sub) => {
+                  const subIconSource = getCategoryImage(activeCategories.get(sub.slug), "icon", HomeIconAssets[sub.imageKey]);
                   return (
                     <Pressable
                       key={sub.label}
@@ -208,6 +224,7 @@ export function CategoryGrid() {
                         {subIconSource ? (
                           <Image
                             source={subIconSource}
+                            defaultSource={HomeIconAssets[sub.imageKey]}
                             style={styles.subTileImage}
                             resizeMode="contain"
                             fadeDuration={0}
@@ -326,6 +343,19 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     justifyContent: "space-between",
     rowGap: spacing.md,
+  },
+  emptyState: {
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingVertical: spacing.xl,
+  },
+  emptyText: {
+    color: colors.muted,
+    textAlign: "center",
+  },
+  retryText: {
+    color: colors.primary,
+    fontWeight: "700",
   },
   subTile: {
     width: "31.5%",

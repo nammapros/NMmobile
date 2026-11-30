@@ -17,6 +17,7 @@ import {
   CategoryCardAssets,
   HomeIconAssets,
   ServiceBannerAssets,
+  getCategoryImage,
   getServiceListImage,
 } from "../assets";
 import { formatInr, ServiceCard } from "../components/ServiceCard";
@@ -94,6 +95,7 @@ function matchesCategory(s: Service, targetSlug: string): boolean {
       "dishwasher",
       "chimney",
       "water-purifier",
+      "cctv",
     ].some((c) => cat === c || slug.startsWith(c));
   }
 
@@ -204,7 +206,9 @@ const TRENDING_SEARCHES = [
 export function ServicesScreen() {
   const {
     catalog,
+    catalogError,
     loadingCatalog,
+    refreshCatalog,
     selectedCategorySlug,
     setSelectedCategorySlug,
     searchQuery,
@@ -244,9 +248,19 @@ export function ServicesScreen() {
   const services = catalog?.services ?? [];
 
   // Active Category Meta
-  const currentCategory = ALL_CATEGORIES.find(
+  const categoryFallback = ALL_CATEGORIES.find(
     (c) => c.slug === selectedCategorySlug
   );
+  const backendCategory = catalog?.categories.find((category) => category.slug === selectedCategorySlug);
+  const currentCategory = backendCategory
+    ? {
+        slug: backendCategory.slug,
+        label: backendCategory.name,
+        icon: getCategoryImage(backendCategory, "icon", categoryFallback?.icon ?? HomeIconAssets["appliance-services"]),
+        banner: getCategoryImage(backendCategory, "banner", categoryFallback?.banner ?? ServiceBannerAssets.appliances),
+        subTitle: backendCategory.short_description ?? backendCategory.description ?? categoryFallback?.subTitle ?? "",
+      }
+    : categoryFallback;
 
   // Filtered Services for the selected category
   const filteredServices = useMemo(() => {
@@ -304,6 +318,7 @@ export function ServicesScreen() {
       setSearchQuery("");
     } else if (selectedCategorySlug) {
       setSelectedCategorySlug(null);
+      setActiveTab("home");
     } else {
       setActiveTab("home");
     }
@@ -583,53 +598,6 @@ export function ServicesScreen() {
               </View>
             )}
 
-            {/* Quick Horizontal Main Categories Switcher */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipsScroll}
-            >
-              <Pressable
-                onPress={() => {
-                  setSelectedCategorySlug(null);
-                  setSearchQuery("");
-                  setLocalSearch("");
-                }}
-                style={[
-                  styles.chipPill,
-                  !selectedCategorySlug && styles.chipPillActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.chipPillText,
-                    !selectedCategorySlug && styles.chipPillTextActive,
-                  ]}
-                >
-                  All Categories
-                </Text>
-              </Pressable>
-              {ALL_CATEGORIES.map((c) => {
-                const isSelected = selectedCategorySlug === c.slug;
-                return (
-                  <Pressable
-                    key={c.slug}
-                    onPress={() => handleSelectCategory(c.slug)}
-                    style={[styles.chipPill, isSelected && styles.chipPillActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.chipPillText,
-                        isSelected && styles.chipPillTextActive,
-                      ]}
-                    >
-                      {c.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-
             {/* What service do you need? sub-tiles row (from ps-mobile) */}
             {groups.length > 1 && (
               <View style={styles.needsSection}>
@@ -752,10 +720,11 @@ export function ServicesScreen() {
             ) : (
               <View style={styles.emptyBox}>
                 <Ionicons name="search-outline" size={40} color={colors.subtle} />
-                <Text style={styles.emptyTitle}>No services available</Text>
+                <Text style={styles.emptyTitle}>{catalogError ? "Could not load services" : "No services available"}</Text>
                 <Text style={styles.emptySub}>
-                  Check out other categories or contact our support team.
+                  {catalogError || "Check out other categories or contact our support team."}
                 </Text>
+                {catalogError && <Pressable onPress={refreshCatalog} accessibilityRole="button"><Text style={styles.searchClearBtnText}>Try again</Text></Pressable>}
               </View>
             )
           ) : undefined}
@@ -977,7 +946,7 @@ const styles = StyleSheet.create({
   },
   categoryHeroBanner: {
     width: "100%",
-    height: 150,
+    aspectRatio: 16 / 7,
     position: "relative",
     overflow: "hidden",
     backgroundColor: colors.primaryDark,
@@ -1007,32 +976,6 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     marginTop: 2,
   },
-  chipsScroll: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    gap: spacing.sm,
-  },
-  chipPill: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipPillActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  chipPillText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.ink,
-  },
-  chipPillTextActive: {
-    color: colors.white,
-  },
-
   // Sticky 3 Category Group Tabs
   stickyTabsBar: {
     backgroundColor: colors.surface,

@@ -226,7 +226,7 @@ export function ServiceDetailModal() {
               <Image
                 source={getServicePopupImage(currentService)}
                 style={styles.heroImage}
-                resizeMode="cover"
+                resizeMode="contain"
                 fadeDuration={0}
               />
 
@@ -529,7 +529,7 @@ const styles = StyleSheet.create({
   },
   heroImageContainer: {
     width: "100%",
-    aspectRatio: 16 / 9,
+    aspectRatio: 16 / 7,
     backgroundColor: "#F3EFEC",
     position: "relative",
     overflow: "hidden",

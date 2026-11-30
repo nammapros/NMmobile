@@ -1,4 +1,5 @@
 import type { ImageSourcePropType } from "react-native";
+import type { ServiceCategory } from "./types";
 
 export const BrandAssets = {
   wordmark: require("../assets/images/brand/nammapros-wordmark-v2.png"),
@@ -162,6 +163,31 @@ export const StaticServiceAssets: Record<string, ImageSourcePropType> = {
 };
 
 const imageSourceCache = new Map<string, ImageSourcePropType>();
+const categoryImageSourceCache = new Map<string, ImageSourcePropType>();
+
+function backendImageUrl(value?: string | null): string | null {
+  const image = value?.trim();
+  if (!image) return null;
+  if (/^https?:\/\//i.test(image)) return image;
+  if (image.startsWith("/")) return `https://nammapros.com${image}`;
+  return null;
+}
+
+export function getCategoryImage(
+  category: ServiceCategory | undefined,
+  variant: "icon" | "banner",
+  fallback: ImageSourcePropType
+): ImageSourcePropType {
+  const url = variant === "icon"
+    ? backendImageUrl(category?.icon_url)
+    : backendImageUrl(category?.banner_image) || backendImageUrl(category?.image_url);
+  if (!url) return fallback;
+  const cached = categoryImageSourceCache.get(url);
+  if (cached) return cached;
+  const source = { uri: url };
+  categoryImageSourceCache.set(url, source);
+  return source;
+}
 
 export function getServiceImage(
   service?: {
@@ -182,6 +208,10 @@ export function getServiceImage(
 ): ImageSourcePropType {
   if (!service) return ServiceBannerAssets.ac;
 
+  const backendImage = variant === "popup"
+    ? service.popup_cover_image || service.banner_image || service.cover_image || service.main_image || service.popup_content_image || service.list_image || service.landing_thumbnail || service.image_url
+    : service.list_image || service.landing_thumbnail || service.main_image || service.cover_image || service.banner_image || service.popup_cover_image || service.image_url;
+
   const rawKey =
     service.id ||
     service.slug ||
@@ -190,13 +220,16 @@ export function getServiceImage(
     service.main_image ||
     service.name ||
     "default";
-  const cacheKey = `${variant}:${rawKey}`;
+  const cacheKey = `${variant}:${rawKey}:${backendImage || ""}`;
 
   const cached = imageSourceCache.get(cacheKey);
   if (cached) return cached;
 
   const resolve = (): ImageSourcePropType => {
-    // 1. FIRST: Check bundled static assets for 0ms instant loading
+    // Prefer the backend's image for this placement; use bundled art when absent.
+    const remoteUrl = backendImageUrl(backendImage);
+    if (remoteUrl) return { uri: remoteUrl };
+
     const slug = (service.slug || "").toLowerCase().trim();
     const name = (service.name || "").toLowerCase().trim();
     const cat = (service.category || "").toLowerCase().trim();
@@ -234,39 +267,6 @@ export function getServiceImage(
     if (key.includes("plumber") || key.includes("tap") || key.includes("pipe") || key.includes("drain")) return StaticServiceAssets["plumber"];
     if (key.includes("carpenter") || key.includes("wood") || key.includes("furniture") || key.includes("drill")) return StaticServiceAssets["carpenter"];
     if (key.includes("ac ") || key.includes("air condition") || slug.startsWith("ac")) return StaticServiceAssets["ac-service"];
-
-    // 2. SECOND: Fall back to backend network URL if custom upload exists
-    const candidateUrl =
-      variant === "popup"
-        ? service.popup_cover_image ||
-          service.cover_image ||
-          service.main_image ||
-          service.banner_image ||
-          service.landing_thumbnail ||
-          service.list_image ||
-          service.popup_content_image ||
-          service.image_url
-        : service.list_image ||
-          service.cover_image ||
-          service.main_image ||
-          service.landing_thumbnail ||
-          service.banner_image ||
-          service.popup_cover_image ||
-          service.image_url;
-
-    if (candidateUrl && typeof candidateUrl === "string" && candidateUrl.trim().length > 0) {
-      const trimmed = candidateUrl.trim();
-      if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-        return { uri: trimmed };
-      }
-      if (trimmed.startsWith("/")) {
-        const filename = trimmed.split("/").pop()?.replace(/\.[^/.]+$/, "") || "";
-        if (filename && ServiceBannerAssets[filename]) {
-          return ServiceBannerAssets[filename];
-        }
-        return { uri: `https://nammapros.com${trimmed}` };
-      }
-    }
 
     return ServiceBannerAssets.ac;
   };

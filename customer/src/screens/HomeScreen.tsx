@@ -16,13 +16,14 @@ import {
 } from "react-native";
 import {
   BrandAssets,
-  CategoryCardAssets,
   HomeIconAssets,
   ServiceBannerAssets,
   SpotlightAssets,
+  getCategoryImage,
   getServiceListImage,
 } from "../assets";
 import { formatInr } from "../components/ServiceCard";
+import { CategoryGrid } from "../components/CategoryGrid";
 import { useApp } from "../state/AppContext";
 import { colors, radii, radius, spacing } from "../theme";
 import type { Service } from "../types";
@@ -77,124 +78,6 @@ const PROMO_CAROUSEL_SLIDES = [
     categorySlug: "sofa",
     image: ServiceBannerAssets.sofa,
     badge: "TRENDING",
-  },
-];
-
-const HOME_CATEGORIES = [
-  {
-    key: "cleaning",
-    title: "Cleaning &\nPest Control",
-    timeBadge: "55 mins",
-    icon: HomeIconAssets["deep-cleaning"],
-    slug: "cleaning",
-  },
-  {
-    key: "ac",
-    title: "AC & Appliance\nRepair",
-    timeBadge: "44 mins",
-    icon: HomeIconAssets.ac,
-    slug: "ac",
-  },
-  {
-    key: "handyman",
-    title: "Electrician,\nPlumber & Carpenter",
-    timeBadge: "29 mins",
-    icon: HomeIconAssets.handyman,
-    slug: "electrician",
-  },
-  {
-    key: "tank",
-    title: "Water Tank\nCleaning",
-    timeBadge: "30 mins",
-    icon: HomeIconAssets["water-tank-cleaning"],
-    slug: "water-tank-cleaning",
-  },
-  {
-    key: "appliances",
-    title: "Washing Machine\n& Refrigerator",
-    timeBadge: "45 mins",
-    icon: HomeIconAssets["appliance-services"],
-    slug: "appliances",
-  },
-  {
-    key: "sofa",
-    title: "Sofa Repair\n& Cleaning",
-    timeBadge: "50 mins",
-    icon: HomeIconAssets["sofa-repair"],
-    slug: "sofa",
-  },
-  {
-    key: "mosquito",
-    title: "Mosquito Net\nProtection",
-    timeBadge: "60 mins",
-    icon: HomeIconAssets["mosquito-net"],
-    slug: "mosquito-net",
-  },
-  {
-    key: "painting",
-    title: "Home Painting\n& Upgrade",
-    timeBadge: "24 hrs",
-    icon: HomeIconAssets.carpenter,
-    slug: "carpenter",
-  },
-];
-
-const NEW_AND_NOTEWORTHY = [
-  {
-    id: "full-home",
-    title: "Full Home / By Room Cleaning",
-    timeBadge: "45 mins",
-    image: CategoryCardAssets.cleaning,
-    slug: "cleaning",
-  },
-  {
-    id: "tank-sanitize",
-    title: "Water Tank Deep Sanitize",
-    timeBadge: "30 mins",
-    image: ServiceBannerAssets["water-tank-cleaning"],
-    slug: "water-tank-cleaning",
-  },
-  {
-    id: "living-bed",
-    title: "Living & Bedroom Cleaning",
-    timeBadge: "50 mins",
-    image: CategoryCardAssets.appliances,
-    slug: "cleaning",
-  },
-  {
-    id: "sofa-deep",
-    title: "Sofa Deep Cleaning & Repair",
-    timeBadge: "49 mins",
-    image: ServiceBannerAssets.sofa,
-    slug: "sofa",
-  },
-  {
-    id: "stove-repair",
-    title: "Stove Service & Repair",
-    timeBadge: "44 mins",
-    image: HomeIconAssets["kitchen-cleaning"],
-    slug: "appliances",
-  },
-  {
-    id: "wm-tuneup",
-    title: "Washing Machine Repair",
-    timeBadge: "45 mins",
-    image: HomeIconAssets["washing-machine"],
-    slug: "appliances",
-  },
-  {
-    id: "fridge-refill",
-    title: "Refrigerator Gas Refill",
-    timeBadge: "40 mins",
-    image: HomeIconAssets.refrigerator,
-    slug: "appliances",
-  },
-  {
-    id: "electrician-quick",
-    title: "Electrician On-Demand",
-    timeBadge: "29 mins",
-    image: HomeIconAssets.electrician,
-    slug: "electrician",
   },
 ];
 
@@ -308,6 +191,10 @@ export function HomeScreen() {
     if (popular.length >= 4) return popular.slice(0, 8);
     return services.slice(0, 8);
   }, [services]);
+  const exploreServices = useMemo(() => {
+    const popularIds = new Set(mostBooked.map((service) => service.id));
+    return services.filter((service) => service.is_active !== false && !popularIds.has(service.id)).slice(0, 8);
+  }, [services, mostBooked]);
 
   const showSearchPanel = searchFocused || localSearch.trim().length > 0;
 
@@ -504,7 +391,11 @@ export function HomeScreen() {
               accessibilityLabel={slide.title}
             >
               <Image
-                source={slide.image}
+                source={getCategoryImage(
+                  catalog?.categories.find((category) => category.slug === (slide.categorySlug === "appliances" ? "washing-machine" : slide.categorySlug)),
+                  "banner",
+                  slide.image
+                )}
                 style={StyleSheet.absoluteFill}
                 resizeMode="cover"
                 fadeDuration={0}
@@ -541,41 +432,9 @@ export function HomeScreen() {
         </View>
       </View>
 
-      {/* ========================================================
-          3. 4-COLUMN CATEGORY GRID (DIRECT ICONS WITHOUT BOX)
-          ======================================================== */}
+      {/* Home services: nine tiles in a three-column grid */}
       <View style={styles.categoryGridSection}>
-        <View style={styles.categoryGrid4Col}>
-          {HOME_CATEGORIES.map((cat) => (
-            <Pressable
-              key={cat.key}
-              onPress={() => handleSelectCategory(cat.slug)}
-              style={({ pressed }) => [
-                styles.categoryCard4Col,
-                pressed && styles.categoryCard4ColPressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={cat.title.replace("\n", " ")}
-            >
-              <Image
-                source={cat.icon}
-                style={styles.categoryIconImg}
-                resizeMode="contain"
-                fadeDuration={0}
-              />
-
-              {Boolean(cat.timeBadge) && (
-                <View style={styles.timeBadgePill}>
-                  <Text style={styles.timeBadgeText}>{cat.timeBadge}</Text>
-                </View>
-              )}
-
-              <Text style={styles.categoryCardLabel} numberOfLines={2}>
-                {cat.title}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        <CategoryGrid />
       </View>
 
       {/* ========================================================
@@ -752,7 +611,11 @@ export function HomeScreen() {
               accessibilityLabel={spot.title}
             >
               <Image
-                source={spot.image}
+                source={getCategoryImage(
+                  catalog?.categories.find((category) => category.slug === spot.categorySlug),
+                  "banner",
+                  spot.image
+                )}
                 style={styles.spotlightBannerImg}
                 resizeMode="cover"
                 fadeDuration={0}
@@ -769,41 +632,40 @@ export function HomeScreen() {
         </ScrollView>
       </View>
 
-      {/* ========================================================
-          8. NEW AND NOTEWORTHY SECTION (MATCHING IMAGE 2)
-          ======================================================== */}
-      <View style={styles.sectionWrap}>
-        <Text style={styles.sectionHeading}>New and noteworthy</Text>
+      {exploreServices.length > 0 && <View style={styles.sectionWrap}>
+        <Text style={styles.sectionHeading}>Explore services</Text>
         <View style={styles.newNoteworthyGrid}>
-          {NEW_AND_NOTEWORTHY.map((item) => (
+          {exploreServices.map((service) => (
             <Pressable
-              key={item.id}
-              onPress={() => handleSelectCategory(item.slug)}
+              key={service.id}
+              onPress={() => setDetailService(service)}
               style={({ pressed }) => [
                 styles.noteworthyCard,
                 pressed && styles.noteworthyCardPressed,
               ]}
               accessibilityRole="button"
-              accessibilityLabel={item.title}
+              accessibilityLabel={service.name}
             >
               <View style={styles.noteworthyImageWrap}>
                 <Image
-                  source={item.image}
+                  source={getServiceListImage(service)}
                   style={styles.noteworthyImg}
                   resizeMode="cover"
                   fadeDuration={0}
                 />
               </View>
               <Text style={styles.noteworthyTitle} numberOfLines={2}>
-                {item.title}
+                {service.name}
               </Text>
               <View style={styles.noteworthyBadgeRow}>
-                <Text style={styles.noteworthyBadgeText}>⚡ {item.timeBadge}</Text>
+                <Text style={styles.noteworthyBadgeText}>
+                  {service.starting_price_paise != null ? `From ${formatInr(service.starting_price_paise)}` : "View details"}
+                </Text>
               </View>
             </Pressable>
           ))}
         </View>
-      </View>
+      </View>}
 
       {/* ========================================================
           9. TRUST BANNER: "You call. We fix it right."
@@ -1199,55 +1061,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
 
-  // 3. 4-Column Category Grid matching Image 1
+  // 3. Home category grid
   categoryGridSection: {
     paddingHorizontal: spacing.md,
     marginTop: spacing.xl,
   },
-  categoryGrid4Col: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    rowGap: 14,
-  },
-  categoryCard4Col: {
-    width: "23.5%",
-    backgroundColor: "transparent",
-    paddingVertical: 4,
-    paddingHorizontal: 2,
-    alignItems: "center",
-    borderWidth: 0,
-  },
-  categoryCard4ColPressed: {
-    opacity: 0.65,
-    transform: [{ scale: 0.95 }],
-  },
-  categoryIconImg: {
-    width: 56,
-    height: 56,
-    aspectRatio: 1,
-  },
-  timeBadgePill: {
-    backgroundColor: "#ECFDF5",
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: 4,
-    marginTop: 3,
-  },
-  timeBadgeText: {
-    fontSize: 9.5,
-    fontWeight: "800",
-    color: "#059669",
-  },
-  categoryCardLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.ink,
-    textAlign: "center",
-    marginTop: 4,
-    lineHeight: 14,
-  },
-
   // 4. Most Booked Horizontal Scroll Section (from ps-mobile)
   sectionWrap: {
     marginTop: spacing.xl,
