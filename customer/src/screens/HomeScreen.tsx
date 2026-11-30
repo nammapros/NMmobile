@@ -1,7 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Dimensions,
   Image,
   Keyboard,
@@ -42,44 +41,11 @@ const POPULAR_SEARCHES = [
   "Deep house cleaning",
 ];
 
-const PROMO_CAROUSEL_SLIDES = [
-  {
-    id: "ac-summer",
-    title: "AC Deep Cleaning & Gas Refill",
-    subtitle: "Starts at ₹499 • Verified experts",
-    cta: "Book now",
-    categorySlug: "ac",
-    image: ServiceBannerAssets.ac,
-    badge: "RECOMMENDED",
-  },
-  {
-    id: "tank-clean",
-    title: "Water Tank 6-Stage UV Sanitizing",
-    subtitle: "Starts at ₹799 • 100% sludge removal",
-    cta: "Book now",
-    categorySlug: "water-tank-cleaning",
-    image: ServiceBannerAssets["water-tank-cleaning"],
-    badge: "POPULAR",
-  },
-  {
-    id: "appliances",
-    title: "Appliance Quick Repair & Fix",
-    subtitle: "Starts at ₹299 • Washing Machine, Fridge",
-    cta: "Book now",
-    categorySlug: "appliances",
-    image: ServiceBannerAssets.appliances,
-    badge: "SAME DAY",
-  },
-  {
-    id: "sofa-deep",
-    title: "Sofa Spa & Upholstery Care",
-    subtitle: "Starts at ₹499 • Deep stain removal",
-    cta: "Book now",
-    categorySlug: "sofa",
-    image: ServiceBannerAssets.sofa,
-    badge: "TRENDING",
-  },
-];
+const HOME_BANNER = {
+  categorySlug: "ac",
+  title: "AC services",
+  image: ServiceBannerAssets.ac,
+};
 
 const BANNER_WIDTH = Dimensions.get("window").width - spacing.lg * 2;
 const BANNER_HEIGHT = Math.round(BANNER_WIDTH * 0.44);
@@ -111,8 +77,6 @@ export function HomeScreen() {
   const [hintIndex, setHintIndex] = useState(0);
   const [searchFocused, setSearchFocused] = useState(false);
   const [localSearch, setLocalSearch] = useState("");
-  const [activeSlide, setActiveSlide] = useState(0);
-  const bannerScrollRef = useRef<any>(null);
 
   // Rotating search placeholder hint every 2.5s (matching ps-mobile)
   useEffect(() => {
@@ -120,22 +84,6 @@ export function HomeScreen() {
     const timer = setInterval(() => {
       setHintIndex((prev) => (prev + 1) % POPULAR_SEARCHES.length);
     }, 2500);
-    return () => clearInterval(timer);
-  }, [activeTab]);
-
-  // Auto-advancing banner carousel every 4s (matching ps-mobile)
-  useEffect(() => {
-    if (activeTab !== "home") return;
-    const timer = setInterval(() => {
-      setActiveSlide((prev) => {
-        const next = (prev + 1) % PROMO_CAROUSEL_SLIDES.length;
-        bannerScrollRef.current?.scrollTo({
-          x: next * (BANNER_WIDTH + spacing.md),
-          animated: true,
-        });
-        return next;
-      });
-    }, 4000);
     return () => clearInterval(timer);
   }, [activeTab]);
 
@@ -157,13 +105,6 @@ export function HomeScreen() {
     setSearchFocused(false);
     Keyboard.dismiss();
     setActiveTab("services");
-  };
-
-  const handleWalletPress = () => {
-    Alert.alert(
-      "NammaPros Wallet",
-      "Current Wallet Balance: ₹0\n\nEarn ₹100 cashback on your next home service booking!"
-    );
   };
 
   const handleProfilePress = () => {
@@ -217,7 +158,7 @@ export function HomeScreen() {
           1. NAMMAPROS BURGUNDY HERO HEADER WITH PS-MOBILE TOPBAR
           ======================================================== */}
       <View style={styles.brandHeaderContainer}>
-        {/* Top Line: Location Dropdown + Wallet + Cart + Profile Buttons */}
+        {/* Top Line: Location Dropdown + Cart + Profile Buttons */}
         <View style={styles.headerTopRow}>
           <Pressable
             onPress={() => setIsLocationModalOpen(true)}
@@ -234,18 +175,8 @@ export function HomeScreen() {
             </Text>
           </Pressable>
 
-          {/* Right Action Icons: Wallet, Round Cart, Round Profile */}
+          {/* Right Action Icons: Cart and Profile */}
           <View style={styles.headerRightActions}>
-            <Pressable
-              onPress={handleWalletPress}
-              style={styles.walletPill}
-              accessibilityRole="button"
-              accessibilityLabel="Wallet Balance"
-            >
-              <Ionicons name="wallet" size={14} color={colors.primary} />
-              <Text style={styles.walletPillText}>₹0</Text>
-            </Pressable>
-
             <Pressable
               onPress={() => setIsCartOpen(true)}
               style={styles.roundHeaderBtn}
@@ -332,6 +263,29 @@ export function HomeScreen() {
         )}
       </View>
 
+      <Pressable
+        onPress={() => handleSelectCategory(HOME_BANNER.categorySlug)}
+        style={({ pressed }) => [styles.bannerSlide, pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityLabel={HOME_BANNER.title}
+      >
+        <Image
+          source={getCategoryImage(
+            catalog?.categories.find((category) => category.slug === HOME_BANNER.categorySlug),
+            "banner",
+            HOME_BANNER.image
+          )}
+          style={StyleSheet.absoluteFill}
+          resizeMode="cover"
+          fadeDuration={0}
+        />
+      </Pressable>
+
+      {/* Home services: nine tiles in a three-column grid */}
+      <View style={styles.categoryGridSection}>
+        <CategoryGrid />
+      </View>
+
       {/* ========================================================
           ACTIVE BOOKING BANNER (If technician on the way)
           ======================================================== */}
@@ -364,78 +318,6 @@ export function HomeScreen() {
           </View>
         </Pressable>
       )}
-
-      {/* ========================================================
-          2. AUTO-SCROLLING PROMO BANNER CAROUSEL (FROM PS-MOBILE)
-          ======================================================== */}
-      <View style={styles.carouselContainer}>
-        <ScrollView
-          ref={bannerScrollRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          snapToInterval={BANNER_WIDTH + spacing.md}
-          decelerationRate="fast"
-          contentContainerStyle={styles.carouselRow}
-          onMomentumScrollEnd={(event) =>
-            setActiveSlide(
-              Math.round(event.nativeEvent.contentOffset.x / (BANNER_WIDTH + spacing.md))
-            )
-          }
-        >
-          {PROMO_CAROUSEL_SLIDES.map((slide) => (
-            <Pressable
-              key={slide.id}
-              onPress={() => handleSelectCategory(slide.categorySlug)}
-              style={({ pressed }) => [styles.bannerSlide, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel={slide.title}
-            >
-              <Image
-                source={getCategoryImage(
-                  catalog?.categories.find((category) => category.slug === (slide.categorySlug === "appliances" ? "washing-machine" : slide.categorySlug)),
-                  "banner",
-                  slide.image
-                )}
-                style={StyleSheet.absoluteFill}
-                resizeMode="cover"
-                fadeDuration={0}
-              />
-              <View style={styles.bannerOverlay}>
-                <View style={styles.bannerBadgePill}>
-                  <Text style={styles.bannerBadgeText}>{slide.badge}</Text>
-                </View>
-                <Text style={styles.bannerTitle} numberOfLines={2}>
-                  {slide.title}
-                </Text>
-                <Text style={styles.bannerSub} numberOfLines={1}>
-                  {slide.subtitle}
-                </Text>
-                <View style={styles.bannerCtaPill}>
-                  <Text style={styles.bannerCtaText}>{slide.cta}</Text>
-                  <Ionicons name="arrow-forward" size={12} color={colors.heading} />
-                </View>
-              </View>
-            </Pressable>
-          ))}
-        </ScrollView>
-        {/* Carousel Indicator Dots */}
-        <View style={styles.carouselDotsRow}>
-          {PROMO_CAROUSEL_SLIDES.map((slide, idx) => (
-            <View
-              key={slide.id}
-              style={[
-                styles.carouselDot,
-                idx === activeSlide && styles.carouselDotActive,
-              ]}
-            />
-          ))}
-        </View>
-      </View>
-
-      {/* Home services: nine tiles in a three-column grid */}
-      <View style={styles.categoryGridSection}>
-        <CategoryGrid />
-      </View>
 
       {/* ========================================================
           4. MOST BOOKED SERVICES HORIZONTAL ROW (FROM PS-MOBILE)
@@ -611,22 +493,17 @@ export function HomeScreen() {
               accessibilityLabel={spot.title}
             >
               <Image
-                source={getCategoryImage(
-                  catalog?.categories.find((category) => category.slug === spot.categorySlug),
-                  "banner",
-                  spot.image
+                source={getServiceListImage(
+                  services.find((service) =>
+                    service.category === spot.categorySlug ||
+                    service.slug?.includes(spot.categorySlug) ||
+                    service.name?.toLowerCase().includes(spot.key)
+                  ) ?? { slug: spot.key === "handyman" ? "electrician" : spot.key }
                 )}
                 style={styles.spotlightBannerImg}
                 resizeMode="cover"
                 fadeDuration={0}
               />
-              <View style={styles.spotlightOverlay}>
-                <Text style={styles.spotlightTag}>{spot.subtitle}</Text>
-                <Text style={styles.spotlightTitle}>{spot.title}</Text>
-                <View style={styles.spotlightBookBtn}>
-                  <Text style={styles.spotlightBookBtnText}>Book now</Text>
-                </View>
-              </View>
             </Pressable>
           ))}
         </ScrollView>
@@ -974,18 +851,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  // 2. Auto-scrolling Banner Carousel (from ps-mobile)
-  carouselContainer: {
-    marginTop: spacing.lg,
-    gap: 8,
-  },
-  carouselRow: {
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
+  // Single banner directly below the search bar.
   bannerSlide: {
     width: BANNER_WIDTH,
     height: BANNER_HEIGHT,
+    alignSelf: "center",
+    marginTop: spacing.sm,
     borderRadius: radii.xl,
     overflow: "hidden",
     position: "relative",
@@ -1064,7 +935,7 @@ const styles = StyleSheet.create({
   // 3. Home category grid
   categoryGridSection: {
     paddingHorizontal: spacing.md,
-    marginTop: spacing.xl,
+    marginTop: spacing.sm,
   },
   // 4. Most Booked Horizontal Scroll Section (from ps-mobile)
   sectionWrap: {

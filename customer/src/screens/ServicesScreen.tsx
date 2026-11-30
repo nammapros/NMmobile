@@ -284,6 +284,10 @@ export function ServicesScreen() {
     return list;
   }, [services, selectedCategorySlug, debouncedQuery]);
 
+  const heroService = selectedCategorySlug
+    ? services.find((service) => matchesCategory(service, selectedCategorySlug))
+    : undefined;
+
   // Grouped Services (Service, Repair & gas refill, Installation & uninstallation)
   const groups = useMemo(() => {
     return groupServices(selectedCategorySlug, filteredServices);
@@ -582,19 +586,11 @@ export function ServicesScreen() {
             {Boolean(currentCategory) && (
               <View style={styles.categoryHeroBanner}>
                 <Image
-                  source={currentCategory?.banner}
+                  source={getServiceListImage(heroService ?? { slug: selectedCategorySlug })}
                   style={styles.categoryHeroImg}
                   resizeMode="cover"
                   fadeDuration={0}
                 />
-                <View style={styles.bannerOverlay}>
-                  <Text style={styles.bannerOverlayTitle}>
-                    {currentCategory?.label}
-                  </Text>
-                  <Text style={styles.bannerOverlaySub}>
-                    {currentCategory?.subTitle}
-                  </Text>
-                </View>
               </View>
             )}
 
@@ -954,7 +950,6 @@ const styles = StyleSheet.create({
   categoryHeroImg: {
     width: "100%",
     height: "100%",
-    opacity: 0.85,
   },
   bannerOverlay: {
     position: "absolute",

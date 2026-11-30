@@ -12,7 +12,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../api";
 import { getServiceImage, getServicePopupImage } from "../assets";
 import { formatInr } from "../components/ServiceCard";
@@ -55,6 +55,8 @@ export function ServiceDetailModal() {
   const [loadingLive, setLoadingLive] = useState(false);
   const [selectedPkgIndex, setSelectedPkgIndex] = useState(0);
   const [expandedFaqIndex, setExpandedFaqIndex] = useState<number | null>(null);
+  const insets = useSafeAreaInsets();
+  const topInset = Math.max(insets.top, Platform.OS === "android" ? StatusBar.currentHeight || 0 : 0);
 
   useEffect(() => {
     if (!detailService?.slug) {
@@ -188,10 +190,10 @@ export function ServiceDetailModal() {
       visible={Boolean(detailService)}
       animationType="slide"
       transparent={false}
-      statusBarTranslucent={false}
+      statusBarTranslucent
       onRequestClose={() => setDetailService(null)}
     >
-      <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
+      <SafeAreaView style={[styles.safeArea, { paddingTop: topInset + spacing.sm }]} edges={["left", "right", "bottom"]}>
         <StatusBar barStyle="dark-content" />
 
         <SwipeBackContainer onBack={() => setDetailService(null)} style={styles.swipeContainer}>
@@ -485,7 +487,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.surface,
-    paddingTop: Platform.OS === "android" ? Math.max(StatusBar.currentHeight || 28, 28) : 0,
   },
   swipeContainer: {
     flex: 1,

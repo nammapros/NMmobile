@@ -26,11 +26,27 @@ import type { Address, Booking } from "../types";
 
 export type CheckoutStep = "cart" | "slot" | "payment" | "confirmed";
 
-const SCHEDULE_DAYS = [
-  { label: "Today", date: "27", full: "Fri, Nov 27" },
-  { label: "Sat", date: "28", full: "Sat, Nov 28" },
-  { label: "Sun", date: "29", full: "Sun, Nov 29" },
-];
+function getScheduleDays() {
+  return Array.from({ length: 3 }, (_, index) => {
+    const day = new Date();
+    day.setDate(day.getDate() + index + 1);
+    const date = String(day.getDate()).padStart(2, "0");
+    const isoDate = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${date}`;
+    return {
+      label: index === 0 ? "Tomorrow" : day.toLocaleDateString("en-IN", { weekday: "short" }),
+      date,
+      full: day.toLocaleDateString("en-IN", { weekday: "short", month: "short", day: "numeric" }),
+      isoDate,
+    };
+  });
+}
+
+function slotStartAt(isoDate: string, slot: string) {
+  const match = slot.match(/^(\d{1,2}):(\d{2}) (AM|PM)$/);
+  if (!match) return new Date(`${isoDate}T11:45:00`).toISOString();
+  const hour = (Number(match[1]) % 12) + (match[3] === "PM" ? 12 : 0);
+  return new Date(`${isoDate}T${String(hour).padStart(2, "0")}:${match[2]}:00`).toISOString();
+}
 
 const SCHEDULE_SLOTS_3COL = [
   "11:30 AM",
@@ -82,8 +98,8 @@ export function CartModal() {
 
   // Slot Selection State (matching Image 5)
   const [isSlotSelected, setIsSlotSelected] = useState(false);
-  const [arrivalType, setArrivalType] = useState<"instant" | "scheduled">("scheduled");
-  const [selectedDayIdx, setSelectedDayIdx] = useState(0); // Today 27
+  const [scheduleDays] = useState(getScheduleDays);
+  const [selectedDayIdx, setSelectedDayIdx] = useState(0);
   const [selectedSlotStr, setSelectedSlotStr] = useState("11:45 AM");
 
   // Tip Selection State (matching Image 4 & 6)
@@ -117,10 +133,7 @@ export function CartModal() {
   const totalAmountPaise = itemTotalPaise + taxesAndFeePaise + tipPaise;
   const amountToPayPaise = totalAmountPaise;
 
-  const currentScheduledSummary =
-    arrivalType === "instant"
-      ? "In 44 mins • Instant Arrival"
-      : `${SCHEDULE_DAYS[selectedDayIdx].full} - ${selectedSlotStr}`;
+  const currentScheduledSummary = `${scheduleDays[selectedDayIdx].full} - ${selectedSlotStr}`;
 
   const handleStepBack = () => {
     if (currentStep === "cart" || currentStep === "confirmed") {
@@ -193,8 +206,10 @@ export function CartModal() {
 
   const handleProcessPayment = async (methodName = "Google Pay UPI") => {
     setIsSubmitting(true);
+    const scheduledDateStr = scheduleDays[selectedDayIdx].isoDate;
+    const scheduledStartAt = slotStartAt(scheduledDateStr, selectedSlotStr);
+    const scheduledEndAt = new Date(new Date(scheduledStartAt).getTime() + 2 * 60 * 60 * 1000).toISOString();
     try {
-      const scheduledDateStr = `2026-11-${SCHEDULE_DAYS[selectedDayIdx].date}`;
       const totalRupees = Math.round(amountToPayPaise / 100);
       const orderRef = `NP${Math.floor(100000 + Math.random() * 900000)}`;
 
@@ -241,12 +256,12 @@ export function CartModal() {
           currency: "INR",
         },
         slot: {
-          start_at: `${scheduledDateStr}T11:45:00Z`,
-          end_at: `${scheduledDateStr}T13:45:00Z`,
+          start_at: scheduledStartAt,
+          end_at: scheduledEndAt,
         },
-        scheduled_date: SCHEDULE_DAYS[selectedDayIdx].full,
+        scheduled_date: scheduleDays[selectedDayIdx].full,
         scheduled_slot: selectedSlotStr,
-        scheduled_at: `${scheduledDateStr}T11:45:00Z`,
+        scheduled_at: scheduledStartAt,
         address: {
           line_1: activeAddress.line_1,
           locality: activeAddress.locality || "Horamavu",
@@ -285,12 +300,12 @@ export function CartModal() {
           currency: "INR",
         },
         slot: {
-          start_at: `2026-11-27T11:45:00Z`,
-          end_at: `2026-11-27T13:45:00Z`,
+          start_at: scheduledStartAt,
+          end_at: scheduledEndAt,
         },
         scheduled_date: currentScheduledSummary,
         scheduled_slot: selectedSlotStr,
-        scheduled_at: `2026-11-27T11:45:00Z`,
+        scheduled_at: scheduledStartAt,
         address: {
           line_1: activeAddress.line_1,
           locality: "Horamavu",
@@ -787,62 +802,31 @@ export function CartModal() {
                 contentContainerStyle={styles.slotScrollContent}
                 showsVerticalScrollIndicator={false}
               >
-                {/* Option 1: Instant Arrival (44 mins) */}
-                <Pressable
-                  onPress={() => setArrivalType("instant")}
-                  style={[
-                    styles.arrivalTypeCard,
-                    arrivalType === "instant" && styles.arrivalTypeCardSelected,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Instant Arrival in 44 mins"
-                >
-                  <View style={styles.arrivalCardLeft}>
-                    <View style={styles.instantBadge}>
-                      <Ionicons name="flash" size={12} color="#15803D" />
-                      <Text style={styles.instantBadgeText}>Instant</Text>
-                    </View>
-                    <Text style={styles.arrivalCardTitle}>In 44 mins</Text>
-                  </View>
-                  <View style={styles.radioOutline}>
-                    {arrivalType === "instant" && <View style={styles.radioDot} />}
-                  </View>
-                </Pressable>
-
-                {/* Option 2: Schedule for later */}
+                {/* Schedule for later */}
                 <View
                   style={[
                     styles.arrivalTypeCard,
-                    arrivalType === "scheduled" && styles.arrivalTypeCardSelected,
+                    styles.arrivalTypeCardSelected,
                     { flexDirection: "column", alignItems: "stretch" },
                   ]}
                 >
-                  <Pressable
-                    onPress={() => setArrivalType("scheduled")}
-                    style={styles.scheduleHeaderRow}
-                    accessibilityRole="button"
-                    accessibilityLabel="Schedule for later"
-                  >
+                  <View style={styles.scheduleHeaderRow}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.arrivalCardTitle}>Schedule for later</Text>
                       <Text style={styles.arrivalCardSub}>
                         Select your preferred day & time
                       </Text>
                     </View>
-                    <View style={styles.radioOutline}>
-                      {arrivalType === "scheduled" && <View style={styles.radioDot} />}
-                    </View>
-                  </Pressable>
+                  </View>
 
-                  {/* Days Selector Row (Today 27, Sat 28, Sun 29) */}
+                  {/* Upcoming days */}
                   <View style={styles.daysRow}>
-                    {SCHEDULE_DAYS.map((dayItem, idx) => {
+                    {scheduleDays.map((dayItem, idx) => {
                       const isDaySelected = selectedDayIdx === idx;
                       return (
                         <Pressable
-                          key={dayItem.date}
+                          key={dayItem.isoDate}
                           onPress={() => {
-                            setArrivalType("scheduled");
                             setSelectedDayIdx(idx);
                           }}
                           style={[
@@ -883,13 +867,11 @@ export function CartModal() {
                   {/* 3-Column Time Slot Grid */}
                   <View style={styles.slotsGrid3Col}>
                     {SCHEDULE_SLOTS_3COL.map((slot) => {
-                      const isSlotActive =
-                        arrivalType === "scheduled" && selectedSlotStr === slot;
+                      const isSlotActive = selectedSlotStr === slot;
                       return (
                         <Pressable
                           key={slot}
                           onPress={() => {
-                            setArrivalType("scheduled");
                             setSelectedSlotStr(slot);
                           }}
                           style={[
