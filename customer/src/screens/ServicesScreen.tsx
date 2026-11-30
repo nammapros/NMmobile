@@ -21,6 +21,7 @@ import {
   getServiceListImage,
 } from "../assets";
 import { formatInr, ServiceCard } from "../components/ServiceCard";
+import { ServiceImage } from "../components/ServiceImage";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
@@ -615,11 +616,7 @@ export function ServicesScreen() {
                 <View style={styles.needsTilesRow}>
                   {groups.map((group) => {
                     const leadService = group.services[0];
-                    const thumbImg = group.key === "service"
-                      ? generalCategoryImage
-                      : leadService
-                        ? getServiceListImage(leadService)
-                        : currentCategory?.icon;
+                    const tileService = group.key === "service" ? generalCategoryService ?? leadService : leadService;
                     return (
                       <Pressable
                         key={group.key}
@@ -632,12 +629,11 @@ export function ServicesScreen() {
                         accessibilityLabel={group.label}
                       >
                         <View style={styles.needsTileArt}>
-                          <Image
-                            source={thumbImg}
-                            style={styles.needsTileImg}
-                            resizeMode="cover"
-                            fadeDuration={0}
-                          />
+                          {tileService ? (
+                            <ServiceImage service={tileService} style={styles.needsTileImg} />
+                          ) : (
+                            <Image source={currentCategory?.icon} style={styles.needsTileImg} resizeMode="cover" />
+                          )}
                         </View>
                         <Text numberOfLines={2} style={styles.needsTileText}>
                           {group.label}
@@ -810,11 +806,7 @@ export function ServicesScreen() {
             <View style={styles.sheetGrid}>
               {groups.map((group) => {
                 const leadService = group.services[0];
-                const thumbImg = group.key === "service"
-                  ? generalCategoryImage
-                  : leadService
-                    ? getServiceListImage(leadService)
-                    : currentCategory?.icon;
+                const tileService = group.key === "service" ? generalCategoryService ?? leadService : leadService;
                 return (
                   <Pressable
                     key={group.key}
@@ -827,12 +819,11 @@ export function ServicesScreen() {
                       pressed && { opacity: 0.7 },
                     ]}
                   >
-                    <Image
-                      source={thumbImg}
-                      style={styles.sheetTileArt}
-                      resizeMode="cover"
-                      fadeDuration={0}
-                    />
+                    {tileService ? (
+                      <ServiceImage service={tileService} style={styles.sheetTileArt} />
+                    ) : (
+                      <Image source={currentCategory?.icon} style={styles.sheetTileArt} resizeMode="cover" />
+                    )}
                     <Text numberOfLines={2} style={styles.sheetTileText}>
                       {group.label}
                     </Text>

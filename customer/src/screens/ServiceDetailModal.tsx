@@ -2,7 +2,6 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Modal,
   Platform,
   Pressable,
@@ -14,8 +13,8 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../api";
-import { getServiceImage, getServicePopupImage } from "../assets";
 import { formatInr } from "../components/ServiceCard";
+import { ServiceImage } from "../components/ServiceImage";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
@@ -225,11 +224,11 @@ export function ServiceDetailModal() {
           <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
             {/* Top Hero Photo Container */}
             <View style={styles.heroImageContainer}>
-              <Image
-                source={getServicePopupImage(currentService)}
+              <ServiceImage
+                service={currentService}
+                variant="popup"
                 style={styles.heroImage}
                 resizeMode="contain"
-                fadeDuration={0}
               />
 
               {loadingLive && (

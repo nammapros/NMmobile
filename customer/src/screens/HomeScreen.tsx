@@ -17,10 +17,10 @@ import {
   BrandAssets,
   HomeIconAssets,
   SpotlightAssets,
-  getServiceListImage,
 } from "../assets";
 import { formatInr } from "../components/ServiceCard";
 import { CategoryGrid } from "../components/CategoryGrid";
+import { ServiceImage } from "../components/ServiceImage";
 import { useApp } from "../state/AppContext";
 import { colors, radii, radius, spacing } from "../theme";
 import type { Service } from "../types";
@@ -323,11 +323,10 @@ export function HomeScreen() {
                   accessibilityLabel={service.name}
                 >
                   <View style={styles.productCardImgWrap}>
-                    <Image
-                      source={getServiceListImage(service)}
+                    <ServiceImage
+                      service={service}
                       style={styles.productCardImg}
                       resizeMode="cover"
-                      fadeDuration={0}
                     />
                   </View>
                   <Text numberOfLines={2} style={styles.productCardTitle}>
@@ -492,11 +491,10 @@ export function HomeScreen() {
               accessibilityLabel={service.name}
             >
               <View style={styles.noteworthyImageWrap}>
-                <Image
-                  source={getServiceListImage(service)}
+                <ServiceImage
+                  service={service}
                   style={styles.noteworthyImg}
                   resizeMode="cover"
-                  fadeDuration={0}
                 />
               </View>
               <Text style={styles.noteworthyTitle} numberOfLines={2}>
