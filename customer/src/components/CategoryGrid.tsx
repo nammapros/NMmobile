@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Image,
   Modal,
@@ -93,10 +93,14 @@ const HOME_TILES: CategoryTileDef[] = [
 export function CategoryGrid() {
   const { width: screenWidth } = useWindowDimensions();
   const compact = screenWidth < 360;
-  const { catalog, setActiveTab, setSelectedCategorySlug, setSearchQuery } = useApp();
+  const { activeTab, catalog, setActiveTab, setSelectedCategorySlug, setSearchQuery } = useApp();
   const [activeSheetTile, setActiveSheetTile] = useState<CategoryTileDef | null>(null);
   const isApplianceSheet = activeSheetTile?.key === "appliances";
   const categories = catalog?.categories ?? [];
+
+  useEffect(() => {
+    if (activeTab !== "home") setActiveSheetTile(null);
+  }, [activeTab]);
 
   const navigateToCategory = (slug: string) => {
     setSelectedCategorySlug(slug);
@@ -164,8 +168,8 @@ export function CategoryGrid() {
       </View>
 
       {/* Sub-Service Modal Sheet matching live site SubSheet */}
-      <Modal
-        visible={activeSheetTile !== null}
+      {activeTab === "home" && activeSheetTile !== null && <Modal
+        visible
         transparent
         animationType="slide"
         onRequestClose={() => setActiveSheetTile(null)}
@@ -237,7 +241,7 @@ export function CategoryGrid() {
             </ScrollView>
           </SwipeBackContainer>
         </View>
-      </Modal>
+      </Modal>}
     </View>
   );
 }
