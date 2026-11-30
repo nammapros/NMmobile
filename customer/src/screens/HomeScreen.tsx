@@ -158,6 +158,7 @@ export function HomeScreen() {
           1. NAMMAPROS BURGUNDY HERO HEADER WITH PS-MOBILE TOPBAR
           ======================================================== */}
       <View style={styles.brandHeaderContainer}>
+        <View style={styles.headerContent}>
         {/* Top Line: Location Dropdown + Cart + Profile Buttons */}
         <View style={styles.headerTopRow}>
           <Pressable
@@ -261,25 +262,26 @@ export function HomeScreen() {
             </View>
           </View>
         )}
-      </View>
+        </View>
 
-      <Pressable
-        onPress={() => handleSelectCategory(HOME_BANNER.categorySlug)}
-        style={({ pressed }) => [styles.bannerSlide, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel={HOME_BANNER.title}
-      >
-        <Image
-          source={getCategoryImage(
-            catalog?.categories.find((category) => category.slug === HOME_BANNER.categorySlug),
-            "banner",
-            HOME_BANNER.image
-          )}
-          style={StyleSheet.absoluteFill}
-          resizeMode="cover"
-          fadeDuration={0}
-        />
-      </Pressable>
+        <Pressable
+          onPress={() => handleSelectCategory(HOME_BANNER.categorySlug)}
+          style={({ pressed }) => [styles.bannerSlide, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={HOME_BANNER.title}
+        >
+          <Image
+            source={getCategoryImage(
+              catalog?.categories.find((category) => category.slug === HOME_BANNER.categorySlug),
+              "banner",
+              HOME_BANNER.image
+            )}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+            fadeDuration={0}
+          />
+        </Pressable>
+      </View>
 
       {/* Home services: nine tiles in a three-column grid */}
       <View style={styles.categoryGridSection}>
@@ -609,11 +611,14 @@ const styles = StyleSheet.create({
   // 1. Burgundy Brand Header Container
   brandHeaderContainer: {
     backgroundColor: colors.primary,
-    paddingHorizontal: spacing.lg,
-    paddingTop: 8,
-    paddingBottom: 16,
+    overflow: "hidden",
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
+  },
+  headerContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: 8,
+    paddingBottom: spacing.md,
   },
   headerTopRow: {
     flexDirection: "row",
@@ -853,11 +858,8 @@ const styles = StyleSheet.create({
 
   // Single banner directly below the search bar.
   bannerSlide: {
-    width: BANNER_WIDTH,
+    width: "100%",
     height: BANNER_HEIGHT,
-    alignSelf: "center",
-    marginTop: spacing.sm,
-    borderRadius: radii.xl,
     overflow: "hidden",
     position: "relative",
     backgroundColor: colors.primaryDark,
