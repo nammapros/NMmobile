@@ -11,6 +11,7 @@ import {
   type Tokens,
 } from "../api";
 import type { Address, Booking, CartItem, CatalogResponse, Package, PublicOffer, Service, UserProfile } from "../types";
+import { signOutPhoneAuth } from "../services/phoneAuth";
 
 export type TabName = "home" | "services" | "bookings" | "account";
 
@@ -169,9 +170,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
-    initApiConfig().then((url) => {
+    initApiConfig().then(async (url) => {
       if (!mounted) return;
       setCurrentApiUrl(url);
+      if (getCurrentTokens()?.access) {
+        try {
+          await api.me();
+        } catch (error: any) {
+          if (error?.status === 401 || error?.status === 403) await clearSession();
+        }
+      }
+      if (!mounted) return;
       setUser(getCurrentProfile());
       setTokens(getCurrentTokens());
       refreshCatalog();
@@ -235,6 +244,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
+    await signOutPhoneAuth().catch(() => {});
     await clearSession();
     setUser(null);
     setTokens(null);

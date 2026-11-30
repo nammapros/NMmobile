@@ -104,6 +104,12 @@ export async function initApiConfig(): Promise<string> {
     }
   }
 
+  // Old app versions stored fabricated customer tokens after failed OTP checks.
+  if (!currentTokens?.access || currentTokens.access.startsWith("cust_fb_") ||
+      currentTokens.access.startsWith("dev-token:")) {
+    await clearSession();
+  }
+
   return currentApiBase;
 }
 
@@ -148,6 +154,7 @@ async function getCsrfToken(): Promise<{ token: string; cookie: string }> {
   try {
     const res = await fetch(`${currentApiBase}/api/v1/auth/csrf/`, {
       headers: { Referer: currentApiBase, "X-NMPRO-Client": "customer-app" },
+      credentials: Platform.OS === "web" ? "same-origin" : "include",
     });
     const setCookie = res.headers.get("set-cookie") || "";
     const cookieMatch = setCookie.match(/csrftoken=([^;]+)/);
@@ -200,6 +207,7 @@ async function request<T>(
     const response = await fetch(url, {
       method,
       headers,
+      credentials: Platform.OS === "web" ? "same-origin" : "include",
       signal: controller.signal,
       body: body
         ? typeof FormData !== "undefined" && body instanceof FormData
@@ -302,12 +310,11 @@ export const api = {
     }
   },
 
-  // Firebase Authentication OTP Exchange
-  firebaseAuth: async (
-    idToken: string
-  ): Promise<{ id: number; phone_e164: string; role: string; access: string; refresh: string }> => {
-    return request("/auth/firebase/", "POST", { id_token: idToken });
-  },
+  firebaseAuth: (id_token: string) =>
+    request<{ id: number; phone_e164: string; role: string; access: string; refresh: string }>(
+      "/auth/firebase/", "POST", { id_token }
+    ),
+  me: () => request<{ id: number; phone_e164: string; full_name?: string }>("/auth/me/"),
 
   // 1. Fetch live catalog (Categories, Services, Reviews, Banners, Trust Stats)
   catalog: async (forceRefresh = false): Promise<CatalogResponse> => {

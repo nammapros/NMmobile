@@ -2,7 +2,6 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -12,13 +11,8 @@ import {
   TextInput,
   View,
 } from "react-native";
-import {
-  authenticateWithFirebaseOtp,
-  formatIndianPhoneNumber,
-  isValidIndianPhoneNumber,
-  sendFirebaseOtp,
-  type SendOtpResult,
-} from "../services/firebaseAuth";
+import { api } from "../api";
+import { currentVerifiedPhoneToken, sendPhoneOtp, watchVerifiedPhone, type PhoneConfirmation } from "../services/phoneAuth";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
@@ -29,15 +23,16 @@ export function OtpModal() {
   const [step, setStep] = useState<"phone" | "otp">("phone");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [otpCode, setOtpCode] = useState("");
-  const [sessionInfo, setSessionInfo] = useState("");
-  const [isDevMode, setIsDevMode] = useState(false);
+  const [confirmation, setConfirmation] = useState<PhoneConfirmation | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // 30-second resend countdown timer
-  const [timerSeconds, setTimerSeconds] = useState(30);
+  // Space out SMS requests.
+  const [timerSeconds, setTimerSeconds] = useState(60);
   const timerRef = useRef<any>(null);
+  const verifyingRef = useRef(false);
+  const confirmingRef = useRef(false);
 
   const otpInputRef = useRef<any>(null);
 
@@ -47,7 +42,9 @@ export function OtpModal() {
       setStep("phone");
       setPhoneNumber("");
       setOtpCode("");
-      setSessionInfo("");
+      setConfirmation(null);
+      verifyingRef.current = false;
+      confirmingRef.current = false;
       setErrorMessage(null);
       setLoading(false);
       if (timerRef.current) clearInterval(timerRef.current);
@@ -56,7 +53,7 @@ export function OtpModal() {
 
   useEffect(() => {
     if (step === "otp") {
-      setTimerSeconds(30);
+      setTimerSeconds(60);
       if (timerRef.current) clearInterval(timerRef.current);
       timerRef.current = setInterval(() => {
         setTimerSeconds((prev) => {
@@ -72,23 +69,30 @@ export function OtpModal() {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [step]);
+  }, [step, confirmation]);
+
+  useEffect(() => {
+    if (!isAuthOpen || step !== "otp" || !confirmation) return;
+    return watchVerifiedPhone(`+91${phoneNumber}`, (idToken) => {
+      completeSignIn(idToken);
+    });
+  }, [isAuthOpen, step, confirmation, phoneNumber]);
 
   if (!isAuthOpen) return null;
 
   const handleSendCode = async () => {
+    if (loading) return;
     setErrorMessage(null);
     const cleanPhone = phoneNumber.replace(/\D/g, "");
-    if (cleanPhone.length !== 10) {
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
       setErrorMessage("Please enter a valid 10-digit mobile number.");
       return;
     }
 
     setLoading(true);
     try {
-      const res: SendOtpResult = await sendFirebaseOtp(cleanPhone);
-      setSessionInfo(res.sessionInfo);
-      setIsDevMode(res.isDev);
+      const nextConfirmation = await sendPhoneOtp(`+91${cleanPhone}`);
+      setConfirmation(nextConfirmation);
       setStep("otp");
       setOtpCode("");
     } catch (err: any) {
@@ -98,7 +102,30 @@ export function OtpModal() {
     }
   };
 
+  const completeSignIn = async (idToken: string) => {
+    if (verifyingRef.current) return;
+    verifyingRef.current = true;
+    setLoading(true);
+    try {
+      const formatted = `+91${phoneNumber}`;
+      const result = await api.firebaseAuth(idToken);
+      if (!result.access || !result.refresh || result.phone_e164 !== formatted || result.role !== "CUSTOMER") {
+        throw new Error("Sign-in response was incomplete. Please request a new code.");
+      }
+      const tokens = { access: result.access, refresh: result.refresh };
+      const profile = { id: result.id, phone_e164: result.phone_e164, name: "Customer", role: result.role };
+      await signIn(tokens, profile);
+      setIsAuthOpen(false);
+    } catch (err: any) {
+      setErrorMessage(err.message || "Could not complete sign-in. Please try again.");
+    } finally {
+      verifyingRef.current = false;
+      setLoading(false);
+    }
+  };
+
   const handleVerifyOtp = async (codeToVerify?: string) => {
+    if (verifyingRef.current || confirmingRef.current || !confirmation) return;
     const code = (codeToVerify || otpCode).replace(/\D/g, "").trim();
     if (code.length !== 6) {
       setErrorMessage("Please enter the complete 6-digit verification code.");
@@ -106,25 +133,17 @@ export function OtpModal() {
     }
 
     setErrorMessage(null);
+    confirmingRef.current = true;
     setLoading(true);
 
     try {
-      const formatted = formatIndianPhoneNumber(phoneNumber);
-      const { tokens, profile } = await authenticateWithFirebaseOtp(
-        sessionInfo,
-        code,
-        formatted
-      );
-      await signIn(tokens, profile);
-      setIsAuthOpen(false);
-      Alert.alert(
-        "Welcome to NammaPros! 🎉",
-        `You are successfully signed in with ${formatted}. Your bookings and addresses will be synced.`
-      );
+      const idToken = await currentVerifiedPhoneToken(`+91${phoneNumber}`) || await confirmation.confirm(code);
+      await completeSignIn(idToken);
     } catch (err: any) {
       setErrorMessage(err.message || "Invalid verification code. Please check and try again.");
     } finally {
-      setLoading(false);
+      confirmingRef.current = false;
+      if (!verifyingRef.current) setLoading(false);
     }
   };
 
@@ -142,7 +161,7 @@ export function OtpModal() {
     handleSendCode();
   };
 
-  const formattedPhoneDisplay = formatIndianPhoneNumber(phoneNumber);
+  const formattedPhoneDisplay = `+91${phoneNumber}`;
 
   return (
     <Modal
@@ -202,7 +221,7 @@ export function OtpModal() {
             <View style={styles.contentBox}>
               <Text style={styles.sheetTitle}>Sign In / Sign Up</Text>
               <Text style={styles.sheetSubtitle}>
-                Enter your mobile number to receive a 6-digit Firebase verification OTP code.
+                Enter your mobile number to receive a verification code by SMS.
               </Text>
 
               <View style={styles.phoneInputContainer}>
@@ -247,7 +266,7 @@ export function OtpModal() {
               <View style={styles.securityNote}>
                 <Ionicons name="lock-closed-outline" size={13} color={colors.muted} />
                 <Text style={styles.securityNoteText}>
-                  Your number is secured with Firebase Auth. Upfront pricing, direct booking.
+                  Your code is verified securely by NammaPros.
                 </Text>
               </View>
             </View>
@@ -263,17 +282,6 @@ export function OtpModal() {
                   <Text style={styles.editPhoneLink}>Edit</Text>
                 </Pressable>
               </View>
-
-              {/* Dev mode / Test number banner */}
-              {Boolean(isDevMode) && (
-                <View style={styles.devModeBanner}>
-                  <Ionicons name="information-circle" size={16} color={colors.primary} />
-                  <Text style={styles.devModeText}>
-                    Test Mode: Firebase API key not set. Enter code{" "}
-                    <Text style={{ fontWeight: "800" }}>123456</Text> to sign in.
-                  </Text>
-                </View>
-              )}
 
               {/* 6 Digit Cells Display */}
               <Pressable
@@ -546,21 +554,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.primary,
     textDecorationLine: "underline",
-  },
-  devModeBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: colors.primarySoft,
-    padding: spacing.sm,
-    borderRadius: radii.md,
-    marginBottom: spacing.md,
-  },
-  devModeText: {
-    flex: 1,
-    fontSize: 12,
-    color: colors.primaryDark,
-    lineHeight: 16,
   },
   otpBoxesRow: {
     flexDirection: "row",
