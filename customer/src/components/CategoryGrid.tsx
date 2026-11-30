@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { getCategoryImage, HomeIconAssets } from "../assets";
@@ -90,6 +91,8 @@ const HOME_TILES: CategoryTileDef[] = [
 ];
 
 export function CategoryGrid() {
+  const { width: screenWidth } = useWindowDimensions();
+  const compact = screenWidth < 360;
   const { catalog, setActiveTab, setSelectedCategorySlug, setSearchQuery } = useApp();
   const [activeSheetTile, setActiveSheetTile] = useState<CategoryTileDef | null>(null);
   const categories = catalog?.categories ?? [];
@@ -142,6 +145,7 @@ export function CategoryGrid() {
               style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}
               accessibilityRole="button"
               accessibilityLabel={tile.label}
+              accessibilityHint={tile.subs ? "Opens service choices" : "Opens services"}
             >
               <View style={styles.tileImageBox}>
                 {iconSource ? (
@@ -156,7 +160,7 @@ export function CategoryGrid() {
                   <Ionicons name="sparkles" size={28} color={colors.primary} />
                 )}
               </View>
-              <Text style={styles.tileLabel} numberOfLines={3}>
+              <Text style={[styles.tileLabel, compact && styles.compactLabel]} numberOfLines={3}>
                 {tile.label}
               </Text>
             </Pressable>
@@ -227,7 +231,7 @@ export function CategoryGrid() {
                           <Ionicons name="sparkles" size={24} color={colors.primary} />
                         )}
                       </View>
-                      <Text style={styles.subTileLabel} numberOfLines={2}>
+                      <Text style={[styles.subTileLabel, compact && styles.compactLabel]} numberOfLines={3}>
                         {sub.label}
                       </Text>
                     </Pressable>
@@ -250,7 +254,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
-    rowGap: spacing.lg,
+    rowGap: spacing.md,
     paddingVertical: spacing.xs,
   },
   tile: {
@@ -258,7 +262,6 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "flex-start",
-    paddingVertical: spacing.xs,
     paddingHorizontal: 2,
     borderWidth: 0,
   },
@@ -267,15 +270,18 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.95 }],
   },
   tileImageBox: {
-    width: 64,
-    height: 64,
+    width: "100%",
+    maxWidth: 112,
+    aspectRatio: 1,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
+    backgroundColor: "#F6F4F2",
+    borderRadius: radii.lg,
   },
   tileImage: {
-    width: 60,
-    height: 60,
+    width: "86%",
+    height: "86%",
   },
   tileLabel: {
     fontSize: 12,
@@ -283,6 +289,11 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: "center",
     lineHeight: 16,
+    minHeight: 48,
+  },
+  compactLabel: {
+    fontSize: 11,
+    lineHeight: 14,
   },
   modalOverlay: {
     flex: 1,
@@ -342,23 +353,24 @@ const styles = StyleSheet.create({
     width: "31.5%",
     alignItems: "center",
     justifyContent: "flex-start",
-    paddingVertical: spacing.xs,
   },
   subTilePressed: {
     opacity: 0.65,
     transform: [{ scale: 0.95 }],
   },
   subTileImageBox: {
-    width: 60,
-    height: 60,
+    width: "100%",
+    maxWidth: 100,
+    aspectRatio: 1,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
-    backgroundColor: "transparent",
+    backgroundColor: "#F6F4F2",
+    borderRadius: radii.md,
   },
   subTileImage: {
-    width: 56,
-    height: 56,
+    width: "86%",
+    height: "86%",
   },
   subTileLabel: {
     fontSize: 12,
