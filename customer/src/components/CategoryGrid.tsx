@@ -1,7 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
   Image,
   Modal,
   Pressable,
@@ -91,7 +90,7 @@ const HOME_TILES: CategoryTileDef[] = [
 ];
 
 export function CategoryGrid() {
-  const { catalog, catalogError, loadingCatalog, refreshCatalog, setActiveTab, setSelectedCategorySlug, setSearchQuery } = useApp();
+  const { catalog, setActiveTab, setSelectedCategorySlug, setSearchQuery } = useApp();
   const [activeSheetTile, setActiveSheetTile] = useState<CategoryTileDef | null>(null);
   const categories = catalog?.categories ?? [];
   const activeCategories = new Map(categories.filter((category) => category.is_active !== false).map((category) => [category.slug, category]));
@@ -117,7 +116,9 @@ export function CategoryGrid() {
     navigateToCategory(slug);
   };
 
-  const subcategories = activeSheetTile?.subs?.filter((sub) => activeCategories.has(sub.slug)) ?? [];
+  // Render the known choices immediately. Catalog data enriches their images and
+  // adds new categories, but a slow request must not leave the sheet empty.
+  const subcategories = [...(activeSheetTile?.subs ?? [])];
   if (activeSheetTile?.key === "cleaning") {
     for (const category of categories.filter((item) => item.is_active !== false && item.slug.includes("pest"))) {
       subcategories.push({ slug: category.slug, label: category.name, imageKey: "deep-cleaning" });
@@ -199,13 +200,6 @@ export function CategoryGrid() {
               contentContainerStyle={styles.subGridContent}
               showsVerticalScrollIndicator={false}
             >
-              {loadingCatalog && subcategories.length === 0 && <ActivityIndicator color={colors.primary} />}
-              {!loadingCatalog && subcategories.length === 0 && (
-                <View style={styles.emptyState}>
-                  <Text style={styles.emptyText}>{catalogError || "No services available yet."}</Text>
-                  {catalogError && <Pressable onPress={refreshCatalog} accessibilityRole="button"><Text style={styles.retryText}>Try again</Text></Pressable>}
-                </View>
-              )}
               <View style={styles.subGrid}>
                 {subcategories.map((sub) => {
                   const subIconSource = getCategoryImage(activeCategories.get(sub.slug), "icon", HomeIconAssets[sub.imageKey]);
@@ -343,19 +337,6 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     justifyContent: "space-between",
     rowGap: spacing.md,
-  },
-  emptyState: {
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: spacing.xl,
-  },
-  emptyText: {
-    color: colors.muted,
-    textAlign: "center",
-  },
-  retryText: {
-    color: colors.primary,
-    fontWeight: "700",
   },
   subTile: {
     width: "31.5%",
