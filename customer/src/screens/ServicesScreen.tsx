@@ -284,9 +284,23 @@ export function ServicesScreen() {
     return list;
   }, [services, selectedCategorySlug, debouncedQuery]);
 
-  const heroService = selectedCategorySlug
-    ? services.find((service) => matchesCategory(service, selectedCategorySlug))
-    : undefined;
+  const generalCategoryService = useMemo(() => {
+    if (!selectedCategorySlug) return undefined;
+    const categoryServices = services.filter(
+      (service) => service.is_active !== false && matchesCategory(service, selectedCategorySlug)
+    );
+    return (
+      categoryServices.find(
+        (service) => groupKeyOf(service) === "service" && /\b(general|basic|standard)\b/i.test(service.name)
+      ) ??
+      categoryServices.find((service) => groupKeyOf(service) === "service") ??
+      categoryServices[0]
+    );
+  }, [services, selectedCategorySlug]);
+
+  const generalCategoryImage = getServiceListImage(
+    generalCategoryService ?? { slug: selectedCategorySlug }
+  );
 
   // Grouped Services (Service, Repair & gas refill, Installation & uninstallation)
   const groups = useMemo(() => {
@@ -586,7 +600,7 @@ export function ServicesScreen() {
             {Boolean(currentCategory) && (
               <View style={styles.categoryHeroBanner}>
                 <Image
-                  source={getServiceListImage(heroService ?? { slug: selectedCategorySlug })}
+                  source={generalCategoryImage}
                   style={styles.categoryHeroImg}
                   resizeMode="cover"
                   fadeDuration={0}
@@ -601,9 +615,11 @@ export function ServicesScreen() {
                 <View style={styles.needsTilesRow}>
                   {groups.map((group) => {
                     const leadService = group.services[0];
-                    const thumbImg = leadService
-                      ? getServiceListImage(leadService)
-                      : currentCategory?.icon;
+                    const thumbImg = group.key === "service"
+                      ? generalCategoryImage
+                      : leadService
+                        ? getServiceListImage(leadService)
+                        : currentCategory?.icon;
                     return (
                       <Pressable
                         key={group.key}
@@ -794,9 +810,11 @@ export function ServicesScreen() {
             <View style={styles.sheetGrid}>
               {groups.map((group) => {
                 const leadService = group.services[0];
-                const thumbImg = leadService
-                  ? getServiceListImage(leadService)
-                  : currentCategory?.icon;
+                const thumbImg = group.key === "service"
+                  ? generalCategoryImage
+                  : leadService
+                    ? getServiceListImage(leadService)
+                    : currentCategory?.icon;
                 return (
                   <Pressable
                     key={group.key}
