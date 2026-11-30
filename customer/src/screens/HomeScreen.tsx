@@ -16,9 +16,7 @@ import {
 import {
   BrandAssets,
   HomeIconAssets,
-  ServiceBannerAssets,
   SpotlightAssets,
-  getCategoryImage,
   getServiceListImage,
 } from "../assets";
 import { formatInr } from "../components/ServiceCard";
@@ -41,14 +39,6 @@ const POPULAR_SEARCHES = [
   "Deep house cleaning",
 ];
 
-const HOME_BANNER = {
-  categorySlug: "ac",
-  title: "AC services",
-  image: ServiceBannerAssets.ac,
-};
-
-const BANNER_WIDTH = Dimensions.get("window").width - spacing.lg * 2;
-const BANNER_HEIGHT = Math.round(BANNER_WIDTH * 0.44);
 const PRODUCT_CARD_WIDTH = Math.min(Dimensions.get("window").width * 0.4, 160);
 
 export function HomeScreen() {
@@ -263,24 +253,6 @@ export function HomeScreen() {
           </View>
         )}
         </View>
-
-        <Pressable
-          onPress={() => handleSelectCategory(HOME_BANNER.categorySlug)}
-          style={({ pressed }) => [styles.bannerSlide, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={HOME_BANNER.title}
-        >
-          <Image
-            source={getCategoryImage(
-              catalog?.categories.find((category) => category.slug === HOME_BANNER.categorySlug),
-              "banner",
-              HOME_BANNER.image
-            )}
-            style={StyleSheet.absoluteFill}
-            resizeMode="cover"
-            fadeDuration={0}
-          />
-        </Pressable>
       </View>
 
       {/* Home services: nine tiles in a three-column grid */}
@@ -848,84 +820,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.primary,
     flex: 1,
-  },
-
-  // Single banner directly below the search bar.
-  bannerSlide: {
-    width: "100%",
-    height: BANNER_HEIGHT,
-    overflow: "hidden",
-    position: "relative",
-    backgroundColor: colors.primaryDark,
-  },
-  bannerOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(0, 0, 0, 0.45)",
-    padding: spacing.lg,
-    justifyContent: "center",
-    alignItems: "flex-start",
-  },
-  bannerBadgePill: {
-    backgroundColor: "rgba(255, 255, 255, 0.25)",
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderRadius: 4,
-    marginBottom: 6,
-  },
-  bannerBadgeText: {
-    fontSize: 9.5,
-    fontWeight: "800",
-    color: colors.white,
-    letterSpacing: 0.5,
-  },
-  bannerTitle: {
-    fontSize: 17,
-    fontWeight: "900",
-    color: colors.white,
-    lineHeight: 22,
-    maxWidth: "80%",
-  },
-  bannerSub: {
-    fontSize: 12,
-    fontWeight: "500",
-    color: "rgba(255, 255, 255, 0.9)",
-    marginTop: 3,
-  },
-  bannerCtaPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: colors.white,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: radii.pill,
-    marginTop: 10,
-  },
-  bannerCtaText: {
-    fontSize: 11.5,
-    fontWeight: "800",
-    color: colors.heading,
-  },
-  carouselDotsRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 4,
-  },
-  carouselDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#DCD8D3",
-  },
-  carouselDotActive: {
-    width: 18,
-    backgroundColor: colors.primary,
   },
 
   // 3. Home category grid
