@@ -80,6 +80,7 @@ export const SpotlightAssets = [
 
 export const ServiceBannerAssets: Record<string, ImageSourcePropType> = {
   ac: require("../assets/images/banners/ac-service.png"),
+  "air-conditioning": require("../assets/images/banners/ac-service.png"),
   "washing-machine": require("../assets/images/banners/washing-machine.png"),
   refrigerator: require("../assets/images/banners/refrigerator.png"),
   tv: require("../assets/images/banners/tv-repair.png"),
@@ -88,14 +89,21 @@ export const ServiceBannerAssets: Record<string, ImageSourcePropType> = {
   "water-tank-cleaning": require("../assets/images/banners/water-tank-cleaning.png"),
   "mosquito-net": require("../assets/images/banners/mosquito-net.png"),
   sofa: require("../assets/images/banners/sofa-repair.png"),
+  "sofa-repair": require("../assets/images/banners/sofa-repair.png"),
   cctv: require("../assets/images/banners/cctv.png"),
   microwave: require("../assets/images/banners/microwave.png"),
   dishwasher: require("../assets/images/banners/dishwasher.png"),
+  stove: require("../assets/images/banners/stove.png"),
   appliances: require("../assets/images/banners/washing-machine.png"),
-  cleaning: require("../assets/images/spotlight/bathroom-cleaning.webp"),
-  electrician: require("../assets/images/spotlight/handyman.webp"),
-  plumber: require("../assets/images/spotlight/handyman.webp"),
-  carpenter: require("../assets/images/spotlight/handyman.webp"),
+  "appliance-services": require("../assets/images/banners/washing-machine.png"),
+  cleaning: require("../assets/images/banners/full-house-cleaning.png"),
+  "deep-cleaning": require("../assets/images/banners/full-house-cleaning.png"),
+  "full-house-cleaning": require("../assets/images/banners/full-house-cleaning.png"),
+  "bathroom-cleaning": require("../assets/images/banners/bathroom-cleaning.png"),
+  "kitchen-cleaning": require("../assets/images/banners/kitchen-cleaning.png"),
+  electrician: require("../assets/images/banners/electrician.png"),
+  plumber: require("../assets/images/banners/plumber.png"),
+  carpenter: require("../assets/images/banners/carpenter.png"),
 };
 
 export const CategoryCardAssets: Record<string, ImageSourcePropType> = {

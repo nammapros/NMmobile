@@ -600,7 +600,7 @@ export function ServicesScreen() {
             {Boolean(currentCategory) && (
               <View style={styles.categoryHeroBanner}>
                 <Image
-                  source={generalCategoryImage}
+                  source={ServiceBannerAssets[selectedCategorySlug ?? ""] ?? currentCategory?.banner ?? generalCategoryImage}
                   style={styles.categoryHeroImg}
                   resizeMode="cover"
                   fadeDuration={0}
