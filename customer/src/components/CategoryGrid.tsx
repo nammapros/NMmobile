@@ -95,6 +95,7 @@ export function CategoryGrid() {
   const compact = screenWidth < 360;
   const { catalog, setActiveTab, setSelectedCategorySlug, setSearchQuery } = useApp();
   const [activeSheetTile, setActiveSheetTile] = useState<CategoryTileDef | null>(null);
+  const isApplianceSheet = activeSheetTile?.key === "appliances";
   const categories = catalog?.categories ?? [];
 
   const navigateToCategory = (slug: string) => {
@@ -176,7 +177,7 @@ export function CategoryGrid() {
           />
           <SwipeBackContainer
             onBack={() => setActiveSheetTile(null)}
-            style={styles.modalSheet}
+            style={[styles.modalSheet, isApplianceSheet && styles.applianceModalSheet]}
           >
             <View style={styles.sheetHandle} />
 
@@ -195,10 +196,11 @@ export function CategoryGrid() {
 
             {/* Sub-grid of items */}
             <ScrollView
-              contentContainerStyle={styles.subGridContent}
+              contentContainerStyle={[styles.subGridContent, isApplianceSheet && styles.applianceSubGridContent]}
+              scrollEnabled={!isApplianceSheet}
               showsVerticalScrollIndicator={false}
             >
-              <View style={styles.subGrid}>
+              <View style={[styles.subGrid, isApplianceSheet && styles.applianceSubGrid]}>
                 {subcategories.map((sub) => {
                   const subIconSource = HomeIconAssets[sub.imageKey];
                   return (
@@ -207,12 +209,13 @@ export function CategoryGrid() {
                       onPress={() => handleSubSelect(sub.slug)}
                       style={({ pressed }) => [
                         styles.subTile,
+                        isApplianceSheet && styles.applianceSubTile,
                         pressed && styles.subTilePressed,
                       ]}
                       accessibilityRole="button"
                       accessibilityLabel={sub.label}
                     >
-                      <View style={styles.subTileImageBox}>
+                      <View style={[styles.subTileImageBox, isApplianceSheet && styles.applianceSubTileImageBox]}>
                         {subIconSource ? (
                           <Image
                             source={subIconSource}
@@ -224,7 +227,7 @@ export function CategoryGrid() {
                           <Ionicons name="sparkles" size={24} color={colors.primary} />
                         )}
                       </View>
-                      <Text style={[styles.subTileLabel, compact && styles.compactLabel]} numberOfLines={3}>
+                      <Text style={[styles.subTileLabel, compact && styles.compactLabel, isApplianceSheet && styles.applianceSubTileLabel]} numberOfLines={3}>
                         {sub.label}
                       </Text>
                     </Pressable>
@@ -304,6 +307,11 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xxl,
     maxHeight: "78%",
   },
+  applianceModalSheet: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.md,
+    maxHeight: "90%",
+  },
   sheetHandle: {
     width: 40,
     height: 4,
@@ -336,16 +344,25 @@ const styles = StyleSheet.create({
   subGridContent: {
     paddingVertical: spacing.sm,
   },
+  applianceSubGridContent: {
+    paddingVertical: spacing.xs,
+  },
   subGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
     rowGap: spacing.md,
   },
+  applianceSubGrid: {
+    rowGap: spacing.sm,
+  },
   subTile: {
     width: "31.5%",
     alignItems: "center",
     justifyContent: "flex-start",
+  },
+  applianceSubTile: {
+    width: "24%",
   },
   subTilePressed: {
     opacity: 0.65,
@@ -361,6 +378,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#F6F4F2",
     borderRadius: radii.md,
   },
+  applianceSubTileImageBox: {
+    maxWidth: 64,
+  },
   subTileImage: {
     width: "86%",
     height: "86%",
@@ -371,5 +391,9 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: "center",
     lineHeight: 16,
+  },
+  applianceSubTileLabel: {
+    fontSize: 10.5,
+    lineHeight: 13,
   },
 });

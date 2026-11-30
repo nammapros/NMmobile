@@ -1,10 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Image,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -17,12 +16,14 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../api";
-import { BrandAssets, getServiceListImage } from "../assets";
+import { getServiceListImage } from "../assets";
 import { formatInr } from "../components/ServiceCard";
+import { RazorpayCheckout } from "../components/RazorpayCheckout";
+import type { PaymentResult } from "../components/RazorpayCheckout.native";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
-import { colors, radii, spacing, statusBarHeight } from "../theme";
-import type { Address, Booking } from "../types";
+import { colors, radii, spacing } from "../theme";
+import type { Address, Booking, Quote, Slot } from "../types";
 
 export type CheckoutStep = "cart" | "slot" | "payment" | "confirmed";
 
@@ -41,33 +42,6 @@ function getScheduleDays() {
   });
 }
 
-function slotStartAt(isoDate: string, slot: string) {
-  const match = slot.match(/^(\d{1,2}):(\d{2}) (AM|PM)$/);
-  if (!match) return new Date(`${isoDate}T11:45:00`).toISOString();
-  const hour = (Number(match[1]) % 12) + (match[3] === "PM" ? 12 : 0);
-  return new Date(`${isoDate}T${String(hour).padStart(2, "0")}:${match[2]}:00`).toISOString();
-}
-
-const SCHEDULE_SLOTS_3COL = [
-  "11:30 AM",
-  "11:45 AM",
-  "12:00 PM",
-  "12:15 PM",
-  "12:30 PM",
-  "12:45 PM",
-  "01:00 PM",
-  "01:15 PM",
-  "01:30 PM",
-  "01:45 PM",
-  "02:00 PM",
-  "02:15 PM",
-  "02:30 PM",
-  "02:45 PM",
-  "03:00 PM",
-];
-
-const TIP_OPTIONS = [50, 75, 100];
-
 export function CartModal() {
   const {
     isCartOpen,
@@ -85,15 +59,14 @@ export function CartModal() {
     savedAddresses,
     selectedAddressId,
     setSelectedAddressId,
-    addSavedAddress,
     setActiveTrackingBooking,
   } = useApp();
 
   const [currentStep, setCurrentStep] = useState<CheckoutStep>("cart");
 
   // Contact Info State
-  const [contactName, setContactName] = useState(user?.name || "Deepan");
-  const [contactPhone, setContactPhone] = useState(user?.phone_e164 || "+91-7402113650");
+  const [contactName, setContactName] = useState(user?.name || "");
+  const [contactPhone, setContactPhone] = useState(user?.phone_e164 || "");
   const [isEditingContact, setIsEditingContact] = useState(false);
 
   // Slot Selection State (matching Image 5)
@@ -101,22 +74,53 @@ export function CartModal() {
   const [scheduleDays] = useState(getScheduleDays);
   const [selectedDayIdx, setSelectedDayIdx] = useState(0);
   const [selectedSlotStr, setSelectedSlotStr] = useState("11:45 AM");
+  const [availableSlots, setAvailableSlots] = useState<Slot[]>([]);
+  const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const [serverAddresses, setServerAddresses] = useState<Address[]>([]);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [holdId, setHoldId] = useState<string | null>(null);
+  const [pendingBooking, setPendingBooking] = useState<Booking | null>(null);
+  const [confirmationKey, setConfirmationKey] = useState("");
+  const [paymentOrder, setPaymentOrder] = useState<{ order_id: string; key_id: string; amount_paise: number; currency: string } | null>(null);
 
   // Tip Selection State (matching Image 4 & 6)
-  const [selectedTip, setSelectedTip] = useState<number | null>(75); // ₹75 POPULAR by default
-  const [customTipVal, setCustomTipVal] = useState("");
-  const [showCustomTipInput, setShowCustomTipInput] = useState(false);
 
   // Address Modal & Submission State
   const [showAddressPicker, setShowAddressPicker] = useState(false);
   const [showAddAddressForm, setShowAddAddressForm] = useState(false);
   const [newAddressText, setNewAddressText] = useState("");
+  const [newStreet, setNewStreet] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null);
+
+  useEffect(() => {
+    if (user) {
+      setContactName(user.name || "Customer");
+      setContactPhone(user.phone_e164 || "");
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!isCartOpen || !user) return;
+    api.bookingAddresses().then((result) => setServerAddresses(result.addresses)).catch(() => setServerAddresses([]));
+  }, [isCartOpen, user]);
+
+  useEffect(() => {
+    if (!isCartOpen || currentStep !== "slot" || !cartItems[0]) return;
+    let active = true;
+    setSlotsLoading(true);
+    api.publicSlots({ package_id: cartItems[0].pkg.id, postal_code: activeAddress.postal_code || selectedPincode, city: activeAddress.city || selectedCity })
+      .then((result) => { if (active) setAvailableSlots(result.slots.filter((slot) => (slot.remaining ?? 1) > 0)); })
+      .catch(() => { if (active) setAvailableSlots([]); })
+      .finally(() => { if (active) setSlotsLoading(false); });
+    return () => { active = false; };
+  }, [isCartOpen, currentStep, cartItems[0]?.pkg.id, selectedPincode, selectedCity, selectedAddressId, serverAddresses]);
 
   if (!isCartOpen) return null;
 
   const activeAddress =
+    serverAddresses.find((a) => a.id === selectedAddressId) || serverAddresses[0] ||
     savedAddresses.find((a) => a.id === selectedAddressId) || savedAddresses[0] || {
       id: "default-addr",
       label: "Home",
@@ -126,42 +130,37 @@ export function CartModal() {
     };
 
   // Financial Calculations matching reference images
-  const itemTotalPaise = cartTotalPaise > 0 ? cartTotalPaise : 126000; // ₹1,260
-  const originalMrpPaise = Math.round(itemTotalPaise * 1.08); // e.g. ₹1,360
-  const taxesAndFeePaise = 13900; // ₹139 as in reference image
-  const tipPaise = (selectedTip || 0) * 100;
-  const totalAmountPaise = itemTotalPaise + taxesAndFeePaise + tipPaise;
-  const amountToPayPaise = totalAmountPaise;
+  const itemTotalPaise = cartTotalPaise;
+  const totalAmountPaise = quote?.total_paise ?? itemTotalPaise;
+  const amountToPayPaise = quote?.advance_paise ?? 0;
+  const remainingBalancePaise = quote?.remaining_balance_paise ?? Math.max(0, totalAmountPaise - amountToPayPaise);
 
   const currentScheduledSummary = `${scheduleDays[selectedDayIdx].full} - ${selectedSlotStr}`;
+  const daySlots = availableSlots.filter((slot) =>
+    new Date(slot.start_at).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) === scheduleDays[selectedDayIdx].isoDate
+  );
+  const formatSlot = (slot: Slot) => new Date(slot.start_at).toLocaleTimeString("en-IN", {
+    timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: true,
+  });
+  const resetCheckout = () => {
+    setQuote(null);
+    setHoldId(null);
+    setPendingBooking(null);
+    setPaymentOrder(null);
+    setConfirmationKey("");
+    setSelectedSlotId(null);
+    setIsSlotSelected(false);
+  };
 
   const handleStepBack = () => {
     if (currentStep === "cart" || currentStep === "confirmed") {
       setIsCartOpen(false);
       setCurrentStep("cart");
+      if (currentStep === "confirmed") resetCheckout();
     } else if (currentStep === "slot") {
       setCurrentStep("cart");
     } else if (currentStep === "payment") {
       setCurrentStep("cart");
-    }
-  };
-
-  const handleSelectTipOption = (amount: number) => {
-    if (selectedTip === amount) {
-      setSelectedTip(0);
-    } else {
-      setSelectedTip(amount);
-      setShowCustomTipInput(false);
-    }
-  };
-
-  const handleApplyCustomTip = () => {
-    const val = parseInt(customTipVal, 10);
-    if (!isNaN(val) && val > 0) {
-      setSelectedTip(val);
-      setShowCustomTipInput(false);
-    } else {
-      Alert.alert("Invalid Tip", "Please enter a valid amount.");
     }
   };
 
@@ -173,159 +172,132 @@ export function CartModal() {
     setIsEditingContact(false);
   };
 
-  const handleCreateNewAddress = () => {
-    if (!newAddressText.trim()) {
-      Alert.alert("Missing Address", "Please enter your street address.");
+  const handleCreateNewAddress = async () => {
+    if (!newAddressText.trim() || !newStreet.trim()) {
+      Alert.alert("Missing Address", "Enter your house or flat number and street.");
       return;
     }
-    const newAddr: Address = {
-      id: `addr-${Date.now()}`,
+    const address: Omit<Address, "id"> = {
       label: "Home",
       contact_name: contactName,
-      contact_phone: contactPhone,
-      house_flat: "",
-      street: "",
+      contact_phone: contactPhone.replace(/\s/g, ""),
+      house_flat: newAddressText.trim(),
+      street: newStreet.trim(),
       locality: selectedCity,
       city: selectedCity,
-      state: "Karnataka",
+      state: "Tamil Nadu",
       postal_code: selectedPincode,
-      line_1: newAddressText.trim(),
+      line_1: `${newAddressText.trim()}, ${newStreet.trim()}`,
       is_default: false,
     };
-    addSavedAddress(newAddr);
-    setSelectedAddressId(newAddr.id);
-    setShowAddAddressForm(false);
-    setShowAddressPicker(false);
-    setNewAddressText("");
+    if (!user) { setIsAuthOpen(true); return; }
+    try {
+      const newAddr = await api.bookingCreateAddress(address);
+      setServerAddresses((previous) => [newAddr, ...previous]);
+      setSelectedAddressId(newAddr.id);
+      setShowAddAddressForm(false);
+      setShowAddressPicker(false);
+      setNewAddressText("");
+      setNewStreet("");
+    } catch (error) {
+      Alert.alert("Could not save address", error instanceof Error ? error.message : "Please try again.");
+    }
   };
 
   const handleProceedFromSlot = () => {
+    if (!selectedSlotId) {
+      Alert.alert("Select an available time", "Choose one of the available service slots.");
+      return;
+    }
     setIsSlotSelected(true);
     setCurrentStep("cart");
   };
 
-  const handleProcessPayment = async (methodName = "Google Pay UPI") => {
+  const handlePrepareCheckout = async () => {
+    if (isSubmitting) return;
+    if (pendingBooking) {
+      Alert.alert("Booking already started", `Booking ${pendingBooking.reference} is waiting for payment. Complete it or check its status in Bookings.`);
+      setCurrentStep("payment");
+      return;
+    }
+    if (!user) { setIsCartOpen(false); setIsAuthOpen(true); return; }
+    if (!selectedSlotId || !cartItems.length) { setCurrentStep("slot"); return; }
+    if (!serverAddresses.some((address) => address.id === activeAddress.id)) {
+      Alert.alert("Add a service address", "Save your address before checkout.");
+      setShowAddressPicker(true);
+      return;
+    }
     setIsSubmitting(true);
-    const scheduledDateStr = scheduleDays[selectedDayIdx].isoDate;
-    const scheduledStartAt = slotStartAt(scheduledDateStr, selectedSlotStr);
-    const scheduledEndAt = new Date(new Date(scheduledStartAt).getTime() + 2 * 60 * 60 * 1000).toISOString();
     try {
-      const totalRupees = Math.round(amountToPayPaise / 100);
-      const orderRef = `NP${Math.floor(100000 + Math.random() * 900000)}`;
-
-      // Attempt native UPI intent if selected
-      if (methodName.toLowerCase().includes("upi")) {
-        const upiBase = `upi://pay?pa=nammapros@icici&pn=NammaPros&am=${totalRupees}&cu=INR&tn=Booking-${orderRef}`;
-        try {
-          const canLaunch = await Linking.canOpenURL(upiBase);
-          if (canLaunch) {
-            await Linking.openURL(upiBase);
-          }
-        } catch {
-          // Handled gracefully in simulator/web
-        }
-      }
-
-      await api.createBooking({
-        service_id: cartItems[0]?.service.id || "svc-1",
-        package_id: cartItems[0]?.pkg.id || "pkg-1",
-        address_line_1: activeAddress.line_1 || "10, 2nd Cross Rd, Kallumantapa, Horamavu",
-        postal_code: activeAddress.postal_code || selectedPincode,
-        city: activeAddress.city || selectedCity,
-        contact_phone: contactPhone,
-        contact_name: contactName,
-        scheduled_date: scheduledDateStr,
-        scheduled_slot: selectedSlotStr,
-        payment_method: methodName === "Pay after service" ? "COD" : "ONLINE",
-      });
-
-      const newBooking: Booking = {
-        id: orderRef,
-        reference: orderRef,
-        service: cartItems[0]?.service.name || "General AC Service & Gas Check",
-        package: cartItems[0]?.pkg.name || "Standard Package",
-        service_name: cartItems[0]?.service.name || "General AC Service & Gas Check",
-        package_name: cartItems[0]?.pkg.name || "Standard Package",
-        status: "CONFIRMED",
-        payment_status: methodName === "Pay after service" ? "PENDING" : "PAID",
-        created_at: new Date().toISOString(),
-        total_amount_paise: amountToPayPaise,
-        price: {
-          lines: [{ code: "SERVICE", amount_paise: amountToPayPaise }],
-          total_paise: amountToPayPaise,
-          currency: "INR",
-        },
-        slot: {
-          start_at: scheduledStartAt,
-          end_at: scheduledEndAt,
-        },
-        scheduled_date: scheduleDays[selectedDayIdx].full,
-        scheduled_slot: selectedSlotStr,
-        scheduled_at: scheduledStartAt,
-        address: {
-          line_1: activeAddress.line_1,
-          locality: activeAddress.locality || "Horamavu",
-          city: activeAddress.city || "Bengaluru",
-          postal_code: activeAddress.postal_code || "560043",
-        },
-        technician: {
-          name: "Ramesh Kumar",
-          display_name: "Ramesh Kumar",
-          phone: "+91 98765 00001",
-          status: "ON_THE_WAY",
-          rating: 4.9,
-        },
-      };
-
-      setConfirmedBooking(newBooking);
-      setCurrentStep("confirmed");
-      clearCart();
-    } catch {
-      // Offline fallback confirmation
-      const orderRef = `NP${Math.floor(100000 + Math.random() * 900000)}`;
-      const fallbackBooking: Booking = {
-        id: orderRef,
-        reference: orderRef,
-        service: cartItems[0]?.service.name || "General AC Service & Gas Check",
-        package: cartItems[0]?.pkg.name || "Standard Package",
-        service_name: cartItems[0]?.service.name || "General AC Service & Gas Check",
-        package_name: cartItems[0]?.pkg.name || "Standard Package",
-        status: "CONFIRMED",
-        payment_status: "PAID",
-        created_at: new Date().toISOString(),
-        total_amount_paise: amountToPayPaise,
-        price: {
-          lines: [{ code: "SERVICE", amount_paise: amountToPayPaise }],
-          total_paise: amountToPayPaise,
-          currency: "INR",
-        },
-        slot: {
-          start_at: scheduledStartAt,
-          end_at: scheduledEndAt,
-        },
-        scheduled_date: currentScheduledSummary,
-        scheduled_slot: selectedSlotStr,
-        scheduled_at: scheduledStartAt,
-        address: {
-          line_1: activeAddress.line_1,
-          locality: "Horamavu",
-          city: "Bengaluru",
-          postal_code: "560043",
-        },
-        technician: {
-          name: "Ramesh Kumar",
-          display_name: "Ramesh Kumar",
-          phone: "+91 98765 00001",
-          status: "ON_THE_WAY",
-          rating: 4.9,
-        },
-      };
-      setConfirmedBooking(fallbackBooking);
-      setCurrentStep("confirmed");
-      clearCart();
+      const hold = await api.createHold(cartItems[0].pkg.id, activeAddress.id, selectedSlotId);
+      const items = cartItems.map((item) => ({ package_id: item.pkg.id, quantity: item.quantity }));
+      const nextQuote = await api.quote(hold.id, items.length > 1 || items[0].quantity > 1 ? items : undefined);
+      setHoldId(hold.id);
+      setQuote(nextQuote);
+      setConfirmationKey(`mobile-booking-${hold.id}`);
+      setCurrentStep("payment");
+    } catch (error) {
+      Alert.alert("Checkout unavailable", error instanceof Error ? error.message : "Please choose another slot and try again.");
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleProcessPayment = async () => {
+    if (!quote || !holdId || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const booking = pendingBooking || await api.confirmBooking({
+        hold_id: holdId, quote_id: quote.id, accepted_total_paise: quote.total_paise,
+        key: confirmationKey,
+      });
+      setPendingBooking(booking);
+      if (booking.status === "CONFIRMED_UNPAID" && quote.advance_paise === 0) {
+        setConfirmedBooking(booking);
+        setCurrentStep("confirmed");
+        clearCart();
+      } else {
+        if (pendingBooking) {
+          const latest = await api.verifiedBooking(booking.id);
+          if (latest.status === "CONFIRMED") {
+            setConfirmedBooking(latest);
+            setCurrentStep("confirmed");
+            clearCart();
+            return;
+          }
+          if (latest.payment_attempt_unresolved) {
+            throw new Error("A payment attempt is being checked. Open Bookings to review its status before paying again.");
+          }
+        }
+        const order = await api.paymentOrder(booking.id);
+        if (order.amount_paise !== quote.advance_paise || order.currency !== quote.currency) {
+          throw new Error("Payment amount changed. Please contact support before paying.");
+        }
+        setPaymentOrder(order);
+      }
+    } catch (error) {
+      Alert.alert("Payment unavailable", error instanceof Error ? error.message : "Please try again.");
+    } finally { setIsSubmitting(false); }
+  };
+
+  const handlePaymentSuccess = async (result: PaymentResult) => {
+    setPaymentOrder(null);
+    if (!pendingBooking) return;
+    setIsSubmitting(true);
+    try {
+      await api.verifyPayment(pendingBooking.id, result);
+      const latest = await api.verifiedBooking(pendingBooking.id);
+      setPendingBooking(latest);
+      if (latest.status === "CONFIRMED") {
+        setConfirmedBooking(latest);
+        setCurrentStep("confirmed");
+        clearCart();
+      } else {
+        Alert.alert("Payment processing", "Your payment is being verified. Check your booking before trying again.");
+      }
+    } catch {
+      Alert.alert("Payment verification pending", "Check your booking status before trying to pay again.");
+    } finally { setIsSubmitting(false); }
   };
 
   return (
@@ -489,25 +461,8 @@ export function CartModal() {
 
                   <View style={styles.summaryLineRow}>
                     <Text style={styles.summaryLineLabel}>Item total</Text>
-                    <View style={styles.pricePairRow}>
-                      <Text style={styles.strikeMrp}>{formatInr(originalMrpPaise)}</Text>
-                      <Text style={styles.summaryLineValue}>{formatInr(itemTotalPaise)}</Text>
-                    </View>
+                    <Text style={styles.summaryLineValue}>{formatInr(itemTotalPaise)}</Text>
                   </View>
-
-                  <View style={styles.summaryLineRow}>
-                    <Text style={styles.taxesAndFeeLabel}>Taxes and Fee</Text>
-                    <Text style={styles.summaryLineValue}>
-                      {formatInr(taxesAndFeePaise)}
-                    </Text>
-                  </View>
-
-                  {selectedTip != null && selectedTip > 0 && (
-                    <View style={styles.summaryLineRow}>
-                      <Text style={styles.summaryLineLabel}>Professional Tip</Text>
-                      <Text style={styles.summaryLineValue}>₹{selectedTip}</Text>
-                    </View>
-                  )}
 
                   <View style={styles.summaryDividerThin} />
 
@@ -519,98 +474,18 @@ export function CartModal() {
                   </View>
 
                   <View style={styles.summaryLineRow}>
-                    <Text style={styles.boldPayableLabel}>Amount to pay</Text>
+                    <Text style={styles.boldPayableLabel}>Advance due now</Text>
                     <Text style={styles.boldPayableValue}>
-                      {formatInr(amountToPayPaise)}
+                      {quote ? formatInr(amountToPayPaise) : "Shown at checkout"}
                     </Text>
                   </View>
+                  {quote && <View style={styles.summaryLineRow}>
+                    <Text style={styles.summaryLineLabel}>Balance at visit</Text>
+                    <Text style={styles.summaryLineValue}>{formatInr(remainingBalancePaise)}</Text>
+                  </View>}
                 </View>
 
                 <View style={styles.sectionDividerThick} />
-
-                {/* 4. Add a Tip to Thank the Professional (matching Image 4 & 6) */}
-                <View style={styles.tipSection}>
-                  <Text style={styles.tipHeading}>
-                    Add a tip to thank the Professional
-                  </Text>
-
-                  <View style={styles.tipChipsRow}>
-                    {TIP_OPTIONS.map((amount) => {
-                      const isSelected = selectedTip === amount;
-                      const isPopular = amount === 75;
-                      return (
-                        <Pressable
-                          key={amount}
-                          onPress={() => handleSelectTipOption(amount)}
-                          style={[
-                            styles.tipChip,
-                            isSelected && styles.tipChipSelected,
-                          ]}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Tip ₹${amount}`}
-                        >
-                          <Text
-                            style={[
-                              styles.tipChipText,
-                              isSelected && styles.tipChipTextSelected,
-                            ]}
-                          >
-                            ₹{amount}
-                          </Text>
-                          {Boolean(isPopular) && (
-                            <View style={styles.popularTipBadge}>
-                              <Text style={styles.popularTipBadgeText}>POPULAR</Text>
-                            </View>
-                          )}
-                        </Pressable>
-                      );
-                    })}
-
-                    {/* Custom Tip Chip */}
-                    <Pressable
-                      onPress={() => setShowCustomTipInput((prev) => !prev)}
-                      style={[
-                        styles.tipChip,
-                        showCustomTipInput && styles.tipChipSelected,
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel="Custom Tip"
-                    >
-                      <Text
-                        style={[
-                          styles.tipChipText,
-                          showCustomTipInput && styles.tipChipTextSelected,
-                        ]}
-                      >
-                        Custom
-                      </Text>
-                    </Pressable>
-                  </View>
-
-                  {/* Custom Tip Input */}
-                  {Boolean(showCustomTipInput) && (
-                    <View style={styles.customTipInputRow}>
-                      <TextInput
-                        placeholder="Enter tip (e.g. 150)"
-                        placeholderTextColor={colors.subtle}
-                        value={customTipVal}
-                        onChangeText={setCustomTipVal}
-                        keyboardType="numeric"
-                        style={styles.customTipInput}
-                      />
-                      <Pressable
-                        onPress={handleApplyCustomTip}
-                        style={styles.applyTipBtn}
-                      >
-                        <Text style={styles.applyTipBtnText}>Apply</Text>
-                      </Pressable>
-                    </View>
-                  )}
-
-                  <Text style={styles.tipDisclaimer}>
-                    100% of the tip goes to the professional.
-                  </Text>
-                </View>
 
                 <View style={styles.sectionDividerThick} />
 
@@ -679,12 +554,12 @@ export function CartModal() {
                 ) : (
                   <>
                     <Pressable
-                      onPress={() => setCurrentStep("payment")}
+                      onPress={handlePrepareCheckout}
                       style={styles.brandActionBtn}
                       accessibilityRole="button"
                       accessibilityLabel="Proceed to pay"
                     >
-                      <Text style={styles.brandActionBtnText}>Proceed to pay</Text>
+                      <Text style={styles.brandActionBtnText}>{isSubmitting ? "Checking price…" : "Review payment"}</Text>
                     </Pressable>
                     <Text style={styles.legalDisclaimer}>
                       By proceeding, you agree to our T&C, Privacy and Cancellation
@@ -706,13 +581,15 @@ export function CartModal() {
                     </View>
 
                     <ScrollView style={{ maxHeight: 220 }}>
-                      {savedAddresses.map((addr) => {
+                      {(user ? serverAddresses : savedAddresses).map((addr) => {
                         const isSelected = activeAddress.id === addr.id;
                         return (
                           <Pressable
                             key={addr.id}
                             onPress={() => {
                               setSelectedAddressId(addr.id);
+                              setSelectedSlotId(null);
+                              setIsSlotSelected(false);
                               setShowAddressPicker(false);
                             }}
                             style={[
@@ -749,10 +626,17 @@ export function CartModal() {
                     ) : (
                       <View style={{ marginTop: 10, gap: 8 }}>
                         <TextInput
-                          placeholder="House/Flat No, Street, Area…"
+                          placeholder="House or flat number"
                           placeholderTextColor={colors.subtle}
                           value={newAddressText}
                           onChangeText={setNewAddressText}
+                          style={styles.newAddrInput}
+                        />
+                        <TextInput
+                          placeholder="Street"
+                          placeholderTextColor={colors.subtle}
+                          value={newStreet}
+                          onChangeText={setNewStreet}
                           style={styles.newAddrInput}
                         />
                         <Pressable
@@ -828,6 +712,7 @@ export function CartModal() {
                           key={dayItem.isoDate}
                           onPress={() => {
                             setSelectedDayIdx(idx);
+                            setSelectedSlotId(null);
                           }}
                           style={[
                             styles.dayBox,
@@ -866,20 +751,21 @@ export function CartModal() {
 
                   {/* 3-Column Time Slot Grid */}
                   <View style={styles.slotsGrid3Col}>
-                    {SCHEDULE_SLOTS_3COL.map((slot) => {
-                      const isSlotActive = selectedSlotStr === slot;
+                    {daySlots.map((slot) => {
+                      const isSlotActive = selectedSlotId === slot.id;
                       return (
                         <Pressable
-                          key={slot}
+                          key={slot.id}
                           onPress={() => {
-                            setSelectedSlotStr(slot);
+                            setSelectedSlotId(slot.id);
+                            setSelectedSlotStr(formatSlot(slot));
                           }}
                           style={[
                             styles.slotPill3Col,
                             isSlotActive && styles.slotPill3ColSelected,
                           ]}
                           accessibilityRole="button"
-                          accessibilityLabel={slot}
+                          accessibilityLabel={formatSlot(slot)}
                         >
                           <Text
                             style={[
@@ -887,12 +773,14 @@ export function CartModal() {
                               isSlotActive && styles.slotPill3ColTextSelected,
                             ]}
                           >
-                            {slot}
+                            {formatSlot(slot)}
                           </Text>
                         </Pressable>
                       );
                     })}
                   </View>
+                  {slotsLoading && <ActivityIndicator color={colors.primary} />}
+                  {!slotsLoading && daySlots.length === 0 && <Text style={styles.arrivalCardSub}>No available slots for this day.</Text>}
                 </View>
               </ScrollView>
 
@@ -910,216 +798,45 @@ export function CartModal() {
             </View>
           )}
 
-          {/* ========================================================
-              SCREEN 3: SELECT PAYMENT METHOD (MATCHING IMAGE 7)
-              ======================================================== */}
-          {currentStep === "payment" && (
+          {currentStep === "payment" && quote && (
             <View style={styles.mainContainer}>
-              {/* Payment Header with Amount Subtitle */}
               <View style={styles.paymentHeader}>
-                <Pressable
-                  onPress={() => setCurrentStep("cart")}
-                  style={styles.headerBtn}
-                  accessibilityRole="button"
-                  accessibilityLabel="Back"
-                >
+                <Pressable onPress={() => setCurrentStep("cart")} style={styles.headerBtn} accessibilityRole="button" accessibilityLabel="Back">
                   <Ionicons name="arrow-back" size={24} color={colors.ink} />
                 </Pressable>
-                <View style={{ flex: 1, marginLeft: 8 }}>
-                  <Text style={styles.paymentHeaderTitle}>Select payment method</Text>
-                  <Text style={styles.paymentHeaderSub}>
-                    Amount to pay: {formatInr(amountToPayPaise)}
-                  </Text>
-                </View>
+                <Text style={styles.paymentHeaderTitle}>Review payment</Text>
               </View>
-
-              <ScrollView
-                style={styles.scroll}
-                contentContainerStyle={styles.paymentScrollContent}
-                showsVerticalScrollIndicator={false}
-              >
-                {/* 1. UPI Section with MOST POPULAR green badge */}
-                <View style={styles.paymentGroupHeaderRow}>
-                  <Text style={styles.paymentGroupTitle}>UPI</Text>
-                  <View style={styles.mostPopularBadge}>
-                    <Text style={styles.mostPopularBadgeText}>MOST POPULAR</Text>
+              <ScrollView contentContainerStyle={styles.paymentScrollContent}>
+                <View style={styles.paymentSummarySection}>
+                  <Text style={styles.paymentSummaryHeading}>Backend price</Text>
+                  {quote.lines.map((line, index) => <View key={`${line.code}-${index}`} style={styles.summaryLineRow}>
+                    <Text style={styles.summaryLineLabel}>{line.name || line.code.replaceAll("_", " ")}</Text>
+                    <Text style={styles.summaryLineValue}>{formatInr(line.amount_paise)}</Text>
+                  </View>)}
+                  <View style={styles.summaryDividerThin} />
+                  <View style={styles.summaryLineRow}>
+                    <Text style={styles.boldTotalLabel}>Service total</Text>
+                    <Text style={styles.boldTotalValue}>{formatInr(quote.total_paise)}</Text>
+                  </View>
+                  <View style={styles.summaryLineRow}>
+                    <Text style={styles.boldPayableLabel}>Advance due now</Text>
+                    <Text style={styles.boldPayableValue}>{formatInr(quote.advance_paise || 0)}</Text>
+                  </View>
+                  <View style={styles.summaryLineRow}>
+                    <Text style={styles.summaryLineLabel}>Balance at visit</Text>
+                    <Text style={styles.summaryLineValue}>{formatInr(quote.remaining_balance_paise ?? quote.total_paise - (quote.advance_paise || 0))}</Text>
                   </View>
                 </View>
-
-                <View style={styles.paymentGroupCard}>
-                  {/* Google Pay */}
-                  <Pressable
-                    onPress={() => handleProcessPayment("Google Pay UPI")}
-                    style={styles.paymentMethodRow}
-                  >
-                    <View style={styles.paymentMethodLeft}>
-                      <View style={styles.paymentIconSquare}>
-                        <Ionicons name="logo-google" size={18} color="#EA4335" />
-                      </View>
-                      <Text style={styles.paymentMethodName}>Google Pay UPI</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-                  </Pressable>
-                  <View style={styles.paymentMethodDivider} />
-
-                  {/* PhonePe */}
-                  <Pressable
-                    onPress={() => handleProcessPayment("PhonePe UPI")}
-                    style={styles.paymentMethodRow}
-                  >
-                    <View style={styles.paymentMethodLeft}>
-                      <View style={[styles.paymentIconSquare, { backgroundColor: "#5F259F" }]}>
-                        <Ionicons name="flash" size={16} color={colors.white} />
-                      </View>
-                      <Text style={styles.paymentMethodName}>PhonePe UPI</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-                  </Pressable>
-                  <View style={styles.paymentMethodDivider} />
-
-                  {/* Paytm */}
-                  <Pressable
-                    onPress={() => handleProcessPayment("Paytm UPI")}
-                    style={styles.paymentMethodRow}
-                  >
-                    <View style={styles.paymentMethodLeft}>
-                      <View style={[styles.paymentIconSquare, { backgroundColor: "#00BAF2" }]}>
-                        <Ionicons name="wallet" size={16} color={colors.white} />
-                      </View>
-                      <View>
-                        <Text style={styles.paymentMethodName}>Paytm UPI</Text>
-                        <Text style={styles.cashbackSub}>
-                          Get up to ₹200 cashback on minimum order of ₹199
-                        </Text>
-                      </View>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-                  </Pressable>
-                  <View style={styles.paymentMethodDivider} />
-
-                  {/* Any UPI App */}
-                  <Pressable
-                    onPress={() => handleProcessPayment("Pay via any UPI app")}
-                    style={styles.paymentMethodRow}
-                  >
-                    <View style={styles.paymentMethodLeft}>
-                      <View style={styles.paymentIconSquare}>
-                        <Ionicons name="qr-code-outline" size={18} color={colors.primary} />
-                      </View>
-                      <Text style={styles.paymentMethodName}>Pay via any UPI app</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-                  </Pressable>
-                </View>
-
-                {/* 2. Cards Section */}
-                <Text style={styles.paymentGroupTitleStandalone}>Cards</Text>
-                <View style={styles.paymentGroupCard}>
-                  <Pressable
-                    onPress={() => handleProcessPayment("Card Payment")}
-                    style={styles.paymentMethodRow}
-                  >
-                    <View style={styles.paymentMethodLeft}>
-                      <View style={styles.paymentIconSquare}>
-                        <Ionicons name="card" size={18} color="#2563EB" />
-                      </View>
-                      <Text style={styles.paymentMethodName}>Add new card</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-                  </Pressable>
-                </View>
-
-                {/* 3. Wallet Section */}
-                <Text style={styles.paymentGroupTitleStandalone}>Wallet</Text>
-                <View style={styles.paymentGroupCard}>
-                  <Pressable
-                    onPress={() => handleProcessPayment("Amazon Pay Balance")}
-                    style={styles.paymentMethodRow}
-                  >
-                    <View style={styles.paymentMethodLeft}>
-                      <View style={[styles.paymentIconSquare, { backgroundColor: "#232F3E" }]}>
-                        <Ionicons name="logo-amazon" size={18} color="#FF9900" />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.paymentMethodName}>
-                          Amazon Pay Balance
-                        </Text>
-                        <Text style={styles.cashbackSub}>
-                          Setup now • Get assured cashback on paying via Amazon Pay Balance
-                        </Text>
-                      </View>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-                  </Pressable>
-                </View>
-
-                {/* 4. Pay with app Section */}
-                <Text style={styles.paymentGroupTitleStandalone}>Pay with app</Text>
-                <View style={styles.paymentGroupCard}>
-                  <Pressable
-                    onPress={() => handleProcessPayment("CRED Pay")}
-                    style={styles.paymentMethodRow}
-                  >
-                    <View style={styles.paymentMethodLeft}>
-                      <View style={[styles.paymentIconSquare, { backgroundColor: "#1C1917" }]}>
-                        <Ionicons name="shield" size={16} color={colors.white} />
-                      </View>
-                      <Text style={styles.paymentMethodName}>CRED Pay</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-                  </Pressable>
-                </View>
-
-                {/* 5. Netbanking Section */}
-                <Text style={styles.paymentGroupTitleStandalone}>Netbanking</Text>
-                <View style={styles.paymentGroupCard}>
-                  <Pressable
-                    onPress={() => handleProcessPayment("Netbanking")}
-                    style={styles.paymentMethodRow}
-                  >
-                    <View style={styles.paymentMethodLeft}>
-                      <View style={styles.paymentIconSquare}>
-                        <Ionicons name="business" size={18} color="#4F46E5" />
-                      </View>
-                      <Text style={styles.paymentMethodName}>Netbanking</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-                  </Pressable>
-                </View>
-
-                {/* 6. Pay after service (NammaPros Trust Guarantee) */}
-                <Text style={styles.paymentGroupTitleStandalone}>
-                  Pay after service
-                </Text>
-                <View style={styles.paymentGroupCard}>
-                  <Pressable
-                    onPress={() => handleProcessPayment("Pay after service")}
-                    style={styles.paymentMethodRow}
-                  >
-                    <View style={styles.paymentMethodLeft}>
-                      <View style={[styles.paymentIconSquare, { backgroundColor: "#15803D" }]}>
-                        <Ionicons name="cash-outline" size={18} color={colors.white} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.paymentMethodName}>
-                          Cash or UPI on completion
-                        </Text>
-                        <Text style={styles.cashbackSub}>
-                          Pay the professional only after 100% satisfaction
-                        </Text>
-                      </View>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-                  </Pressable>
-                </View>
+                <Text style={styles.cancellationBody}>{currentScheduledSummary}</Text>
+                <Text style={styles.cancellationBody}>{activeAddress.line_1}</Text>
+                {pendingBooking && <Text style={styles.cancellationBody}>Booking {pendingBooking.reference}: {pendingBooking.status.replaceAll("_", " ")}</Text>}
+                <Pressable onPress={handleProcessPayment} disabled={isSubmitting || Boolean(paymentOrder)} style={styles.brandActionBtn} accessibilityRole="button" accessibilityLabel={quote.advance_paise ? "Pay advance" : "Confirm booking"}>
+                  <Text style={styles.brandActionBtnText}>{isSubmitting ? "Please wait…" : quote.advance_paise ? `Pay advance ${formatInr(quote.advance_paise)}` : "Confirm booking · Pay at visit"}</Text>
+                </Pressable>
+                <Text style={styles.legalDisclaimer}>Payment is completed in Razorpay checkout and verified by NammaPros.</Text>
               </ScrollView>
-
-              {Boolean(isSubmitting) && (
-                <View style={styles.loadingOverlay}>
-                  <ActivityIndicator size="large" color={colors.primary} />
-                  <Text style={styles.loadingText}>Processing your booking…</Text>
-                </View>
-              )}
+              {paymentOrder && <RazorpayCheckout order={paymentOrder} onSuccess={handlePaymentSuccess} onDismiss={() => setPaymentOrder(null)} />}
+              {isSubmitting && <View style={styles.loadingOverlay}><ActivityIndicator size="large" color={colors.primary} /></View>}
             </View>
           )}
 
@@ -1140,7 +857,7 @@ export function CartModal() {
 
                 <Text style={styles.confirmedHeading}>Booking Confirmed!</Text>
                 <Text style={styles.bookingIdText}>
-                  Booking ID: {confirmedBooking?.reference || "NP100456"}
+                  Booking ID: {confirmedBooking?.reference}
                 </Text>
 
                 {/* Details Card */}
@@ -1149,19 +866,19 @@ export function CartModal() {
                     Your service is booked for
                   </Text>
                   <Text style={styles.confirmedCardSchedule}>
-                    {confirmedBooking?.scheduled_date || currentScheduledSummary}
+                    {confirmedBooking?.slot?.start_at ? new Date(confirmedBooking.slot.start_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full" }) : currentScheduledSummary}
                   </Text>
                   <Text style={styles.confirmedCardSlot}>
-                    {confirmedBooking?.scheduled_slot || selectedSlotStr}
+                    {confirmedBooking?.slot?.start_at ? new Date(confirmedBooking.slot.start_at).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }) : selectedSlotStr}
                   </Text>
                   <Text style={styles.confirmedCardAddress}>
                     {activeAddress.line_1}
                   </Text>
 
                   <View style={styles.assignedTechRow}>
-                    <Ionicons name="shield-checkmark" size={16} color={colors.primary} />
+                    <Ionicons name="card-outline" size={16} color={colors.primary} />
                     <Text style={styles.assignedTechText}>
-                      Ramesh Kumar (4.9 ★) • ID & Police Verified
+                      {confirmedBooking?.payment_status === "ADVANCE_PAID" ? `Advance paid ${formatInr(confirmedBooking.price.advance_paise || 0)}` : confirmedBooking?.payment_status === "PAID" ? "Paid in full" : "Pay at visit"}
                     </Text>
                   </View>
                 </View>
@@ -1172,6 +889,7 @@ export function CartModal() {
                     onPress={() => {
                       setIsCartOpen(false);
                       setCurrentStep("cart");
+                      resetCheckout();
                       if (confirmedBooking) {
                         setActiveTrackingBooking(confirmedBooking);
                       }
@@ -1188,6 +906,7 @@ export function CartModal() {
                     onPress={() => {
                       setIsCartOpen(false);
                       setCurrentStep("cart");
+                      resetCheckout();
                       setActiveTab("home");
                     }}
                     style={styles.secondaryActionBtn}

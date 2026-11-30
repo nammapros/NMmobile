@@ -183,6 +183,7 @@ export interface Booking {
   reference: string;
   status: "REQUESTED" | "ASSIGNED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED" | string;
   payment_status: "PENDING" | "PAID" | "FAILED" | "PARTIALLY_PAID" | string;
+  payment_attempt_unresolved?: boolean;
   service: string;
   package: string;
   service_name?: string;

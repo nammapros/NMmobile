@@ -352,6 +352,9 @@ export const api = {
   createHold: async (package_id: string, address_id: string, slot_id: string): Promise<Hold> => {
     return request<Hold>("/checkout/holds/", "POST", { package_id, address_id, slot_id });
   },
+  bookingAddresses: (): Promise<{ addresses: Address[] }> => request("/customers/addresses/"),
+  bookingCreateAddress: (address: Omit<Address, "id">): Promise<Address> =>
+    request("/customers/addresses/", "POST", address),
 
   // 5. Get calculated quote
   quote: async (
@@ -414,6 +417,16 @@ export const api = {
       { "Idempotency-Key": idempotencyKey }
     );
   },
+  paymentOrder: (bookingId: string) =>
+    request<{ order_id: string; key_id: string; amount_paise: number; currency: string }>(
+      `/bookings/${encodeURIComponent(bookingId)}/payment-order/`, "POST", {},
+      { "Idempotency-Key": `mobile-order-${bookingId}` }
+    ),
+  verifyPayment: (bookingId: string, result: {
+    razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string;
+  }) => request<{ booking_id: string; status: string; payment_status: string }>(
+    `/bookings/${encodeURIComponent(bookingId)}/payment-verify/`, "POST", result
+  ),
 
   // 7. Get Customer Bookings
   bookings: async (page = 1): Promise<{ count: number; results: Booking[] }> => {
@@ -442,6 +455,8 @@ export const api = {
     if (found) return found;
     throw new ApiError("Booking not found.", 404, "NOT_FOUND");
   },
+  verifiedBooking: (id: string): Promise<Booking> =>
+    request<Booking>(`/bookings/${encodeURIComponent(id)}/`),
 
   // 9. Cancel booking
   cancelBooking: async (id: string, expected_version = 1): Promise<any> => {
