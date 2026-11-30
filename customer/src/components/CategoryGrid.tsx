@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { getCategoryImage, HomeIconAssets } from "../assets";
+import { HomeIconAssets } from "../assets";
 import { SwipeBackContainer } from "./SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
@@ -96,7 +96,6 @@ export function CategoryGrid() {
   const { catalog, setActiveTab, setSelectedCategorySlug, setSearchQuery } = useApp();
   const [activeSheetTile, setActiveSheetTile] = useState<CategoryTileDef | null>(null);
   const categories = catalog?.categories ?? [];
-  const activeCategories = new Map(categories.filter((category) => category.is_active !== false).map((category) => [category.slug, category]));
 
   const navigateToCategory = (slug: string) => {
     setSelectedCategorySlug(slug);
@@ -130,14 +129,10 @@ export function CategoryGrid() {
 
   return (
     <View style={styles.container}>
-      {/* Three columns with backend-backed destinations */}
+      {/* Bundled icons appear immediately while backend data loads. */}
       <View style={styles.grid}>
         {HOME_TILES.map((tile) => {
-          const iconSource = getCategoryImage(
-            tile.categorySlug ? activeCategories.get(tile.categorySlug) : undefined,
-            "icon",
-            HomeIconAssets[tile.imageKey]
-          );
+          const iconSource = HomeIconAssets[tile.imageKey];
           return (
             <Pressable
               key={tile.key}
@@ -151,7 +146,6 @@ export function CategoryGrid() {
                 {iconSource ? (
                   <Image
                     source={iconSource}
-                    defaultSource={HomeIconAssets[tile.imageKey]}
                     style={styles.tileImage}
                     resizeMode="contain"
                     fadeDuration={0}
@@ -206,7 +200,7 @@ export function CategoryGrid() {
             >
               <View style={styles.subGrid}>
                 {subcategories.map((sub) => {
-                  const subIconSource = getCategoryImage(activeCategories.get(sub.slug), "icon", HomeIconAssets[sub.imageKey]);
+                  const subIconSource = HomeIconAssets[sub.imageKey];
                   return (
                     <Pressable
                       key={sub.label}
@@ -222,7 +216,6 @@ export function CategoryGrid() {
                         {subIconSource ? (
                           <Image
                             source={subIconSource}
-                            defaultSource={HomeIconAssets[sub.imageKey]}
                             style={styles.subTileImage}
                             resizeMode="contain"
                             fadeDuration={0}
