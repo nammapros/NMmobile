@@ -1,11 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   Image,
   Modal,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -33,6 +32,11 @@ export interface ServiceGroup {
   label: string;
   services: Service[];
 }
+
+type DetailRow =
+  | { kind: "tabs" }
+  | { kind: "header"; group: ServiceGroup }
+  | { kind: "service"; service: Service; groupKey: GroupKey };
 
 export function groupKeyOf(service: Service): GroupKey {
   const text = `${service.name} ${service.slug}`.toLowerCase();
@@ -218,7 +222,11 @@ export function ServicesScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const scrollRef = useRef<any>(null);
-  const groupPositions = useRef<Record<string, number>>({});
+  const onGroupsVisible = useRef(({ viewableItems }: { viewableItems: { item: DetailRow }[] }) => {
+    const row = viewableItems.find(({ item }) => item.kind !== "tabs")?.item;
+    if (row?.kind === "header") setActiveGroupKey(row.group.key);
+    if (row?.kind === "service") setActiveGroupKey(row.groupKey);
+  });
   const [activeGroupKey, setActiveGroupKey] = useState<string>("service");
 
   useEffect(() => {
@@ -267,13 +275,20 @@ export function ServicesScreen() {
     return groupServices(selectedCategorySlug, filteredServices);
   }, [selectedCategorySlug, filteredServices]);
 
-  // Reset scroll & positions on category switch
+  const detailRows = useMemo<DetailRow[]>(() => [
+    { kind: "tabs" },
+    ...groups.flatMap((group): DetailRow[] => [
+      { kind: "header", group },
+      ...group.services.map((service): DetailRow => ({ kind: "service", service, groupKey: group.key })),
+    ]),
+  ], [groups]);
+
+  // Reset the list position on category switch
   useEffect(() => {
-    groupPositions.current = {};
     if (groups.length > 0) {
       setActiveGroupKey(groups[0].key);
     }
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    scrollRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [selectedCategorySlug]);
 
   const handleSelectCategory = (catSlug: string) => {
@@ -294,29 +309,15 @@ export function ServicesScreen() {
     }
   };
 
-  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const scrollY = e.nativeEvent.contentOffset.y;
-    for (let i = groups.length - 1; i >= 0; i--) {
-      const g = groups[i];
-      const pos = groupPositions.current[g.key];
-      if (pos != null && scrollY >= pos - 80) {
-        if (activeGroupKey !== g.key) {
-          setActiveGroupKey(g.key);
-        }
-        break;
-      }
-    }
-  };
-
   const handleScrollToGroup = (key: GroupKey) => {
+    const groupIndex = detailRows.findIndex((row) => row.kind === "header" && row.group.key === key);
+    if (groupIndex < 0) return;
     setActiveGroupKey(key);
-    const targetY = groupPositions.current[key];
-    if (targetY != null && scrollRef.current) {
-      scrollRef.current.scrollTo({
-        y: Math.max(0, targetY - 54),
-        animated: true,
-      });
-    }
+    scrollRef.current?.scrollToIndex({
+      index: groupIndex,
+      viewOffset: 54,
+      animated: true,
+    });
   };
 
   return (
@@ -447,12 +448,17 @@ export function ServicesScreen() {
         /* ========================================================
            MODE SEARCH RESULTS: Flat matching results with spacing
            ======================================================== */
-        <ScrollView
+        <FlatList
           showsVerticalScrollIndicator={false}
           style={styles.content}
           contentContainerStyle={styles.serviceListContent}
-        >
-          <View style={styles.searchSummaryBar}>
+          data={filteredServices}
+          keyExtractor={(service) => String(service.id)}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={5}
+          renderItem={({ item }) => <ServiceCard service={item} />}
+          ListHeaderComponent={<View style={styles.searchSummaryBar}>
             <Text style={styles.searchSummaryText}>
               Found {filteredServices.length} {filteredServices.length === 1 ? "service" : "services"} for "{debouncedQuery}"
             </Text>
@@ -465,9 +471,8 @@ export function ServicesScreen() {
             >
               <Text style={styles.searchClearBtnText}>Clear</Text>
             </Pressable>
-          </View>
-
-          {filteredServices.length === 0 ? (
+          </View>}
+          ListEmptyComponent={
             <View style={styles.emptyBox}>
               <Ionicons name="search-outline" size={40} color={colors.subtle} />
               <Text style={styles.emptyTitle}>
@@ -491,14 +496,8 @@ export function ServicesScreen() {
                 ))}
               </View>
             </View>
-          ) : (
-            <View style={{ paddingTop: spacing.sm }}>
-              {filteredServices.map((s) => (
-                <ServiceCard key={s.id} service={s} />
-              ))}
-            </View>
-          )}
-        </ScrollView>
+          }
+        />
       ) : !selectedCategorySlug ? (
         /* ========================================================
            MODE B: ALL CATEGORIES GRID
@@ -540,15 +539,29 @@ export function ServicesScreen() {
         /* ========================================================
            MODE C: CATEGORY DETAIL WITH 3 STICKY TABS & SCROLL-TO
            ======================================================== */
-        <ScrollView
+        <FlatList
           ref={scrollRef}
+          data={detailRows}
+          keyExtractor={(item) => item.kind === "tabs" ? "group-tabs" : item.kind === "header" ? `header-${item.group.key}` : `service-${item.service.id}`}
           stickyHeaderIndices={groups.length > 1 ? [1] : undefined}
-          onScroll={handleScroll}
-          scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
           style={styles.content}
           contentContainerStyle={styles.serviceListContent}
-        >
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={5}
+          onViewableItemsChanged={onGroupsVisible.current}
+          onScrollToIndexFailed={(info) => {
+            scrollRef.current?.scrollToOffset({
+              offset: info.averageItemLength * info.index,
+              animated: false,
+            });
+            setTimeout(() => {
+              scrollRef.current?.scrollToIndex({ index: info.index, viewOffset: 54, animated: true });
+            }, 150);
+          }}
+          ListHeaderComponent={
+            <>
           {/* Index 0: Hero Banner + Quick Category Switcher */}
           <View style={styles.categoryHeroWrapper}>
             {Boolean(currentCategory) && (
@@ -657,6 +670,11 @@ export function ServicesScreen() {
             )}
           </View>
 
+            </>
+          }
+          renderItem={({ item: row }) =>
+            row.kind === "tabs" ? (
+              <>
           {/* Index 1: Sticky 3 Sub-category Group Tabs (Service / Repair / Installation) */}
           {groups.length > 1 ? (
             <View style={styles.stickyTabsBar}>
@@ -710,14 +728,27 @@ export function ServicesScreen() {
             <View style={styles.emptyPlaceholder} />
           )}
 
-          {/* Index 2..N: Service Groups */}
-          {groups.length === 0 ? (
+              </>
+            ) : row.kind === "header" ? (
+              <View style={styles.groupSection}>
+                <View style={styles.groupHeaderRow}>
+                  <Text style={styles.groupHeaderTitle}>{row.group.label}</Text>
+                  <View style={styles.groupCountBadge}>
+                    <Text style={styles.groupCountText}>
+                      {row.group.services.length} {row.group.services.length === 1 ? "service" : "services"}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.serviceRow}>
+                <ServiceCard service={row.service} />
+              </View>
+            )
+          }
+          ListFooterComponent={groups.length === 0 ? (
             loadingCatalog ? (
-              <ActivityIndicator
-                size="large"
-                color={colors.primary}
-                style={{ marginVertical: 32 }}
-              />
+              <ActivityIndicator size="large" color={colors.primary} style={{ marginVertical: 32 }} />
             ) : (
               <View style={styles.emptyBox}>
                 <Ionicons name="search-outline" size={40} color={colors.subtle} />
@@ -727,35 +758,8 @@ export function ServicesScreen() {
                 </Text>
               </View>
             )
-          ) : (
-            groups.map((group) => (
-              <View
-                key={group.key}
-                onLayout={(e) => {
-                  groupPositions.current[group.key] = e.nativeEvent.layout.y;
-                }}
-                style={styles.groupSection}
-              >
-                {/* Group Section Header */}
-                <View style={styles.groupHeaderRow}>
-                  <Text style={styles.groupHeaderTitle}>{group.label}</Text>
-                  <View style={styles.groupCountBadge}>
-                    <Text style={styles.groupCountText}>
-                      {group.services.length} {group.services.length === 1 ? "service" : "services"}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Services in this Group with generous spacing */}
-                <View style={styles.servicesListWrap}>
-                  {group.services.map((service) => (
-                    <ServiceCard key={service.id} service={service} />
-                  ))}
-                </View>
-              </View>
-            ))
-          )}
-        </ScrollView>
+          ) : undefined}
+        />
       )}
 
       {/* ========================================================
@@ -1097,7 +1101,6 @@ const styles = StyleSheet.create({
 
   // Grouped Service Sections
   groupSection: {
-    marginBottom: spacing.xl,
     paddingTop: spacing.md,
   },
   groupHeaderRow: {
@@ -1125,9 +1128,8 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#78716C",
   },
-  servicesListWrap: {
-    gap: 6,
-    paddingBottom: 8,
+  serviceRow: {
+    paddingBottom: 6,
   },
 
   emptyBox: {

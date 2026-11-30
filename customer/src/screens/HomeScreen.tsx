@@ -222,6 +222,7 @@ export function HomeScreen() {
     addToCart,
     updateQuantity,
     setIsCartOpen,
+    activeTab,
   } = useApp();
 
   const [hintIndex, setHintIndex] = useState(0);
@@ -232,14 +233,16 @@ export function HomeScreen() {
 
   // Rotating search placeholder hint every 2.5s (matching ps-mobile)
   useEffect(() => {
+    if (activeTab !== "home") return;
     const timer = setInterval(() => {
       setHintIndex((prev) => (prev + 1) % POPULAR_SEARCHES.length);
     }, 2500);
     return () => clearInterval(timer);
-  }, []);
+  }, [activeTab]);
 
   // Auto-advancing banner carousel every 4s (matching ps-mobile)
   useEffect(() => {
+    if (activeTab !== "home") return;
     const timer = setInterval(() => {
       setActiveSlide((prev) => {
         const next = (prev + 1) % PROMO_CAROUSEL_SLIDES.length;
@@ -251,7 +254,7 @@ export function HomeScreen() {
       });
     }, 4000);
     return () => clearInterval(timer);
-  }, []);
+  }, [activeTab]);
 
   const activeAddressLine =
     savedAddresses && savedAddresses.length > 0
