@@ -261,6 +261,25 @@ export function HomeScreen() {
         </View>
       </View>
 
+      {/* Promo banner directly below the search bar */}
+      <Pressable
+        onPress={() => handleSelectCategory("bathroom-cleaning")}
+        style={({ pressed }) => [
+          styles.searchPromoBanner,
+          { width: spotlightWidth, height: spotlightWidth / SPOTLIGHT_RATIO },
+          pressed && styles.pressed,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel="Bathroom cleaning service. Book now"
+      >
+        <Image
+          source={BATHROOM_PROMO_BANNER}
+          style={styles.spotlightBannerImg}
+          resizeMode="cover"
+          fadeDuration={0}
+        />
+      </Pressable>
+
       {/* Home services: six tiles, 2 rows x 3 columns */}
       <View style={styles.categoryGridSection}>
         <CategoryGrid />
@@ -302,6 +321,53 @@ export function HomeScreen() {
           </View>
         </Pressable>
       )}
+
+      {/* ========================================================
+          7. IN THE SPOTLIGHT CAROUSEL (MATCHING IMAGE 2)
+          ======================================================== */}
+      <View style={styles.sectionWrap}>
+        <Text style={styles.sectionHeading}>In the spotlight</Text>
+        <ScrollView
+          horizontal
+          snapToInterval={spotlightWidth + spacing.md}
+          snapToAlignment="start"
+          decelerationRate="fast"
+          disableIntervalMomentum
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.spotlightScroll}
+          onMomentumScrollEnd={(e) =>
+            setSpotlightIndex(Math.round(e.nativeEvent.contentOffset.x / (spotlightWidth + spacing.md)))
+          }
+          onScroll={(e) =>
+            setSpotlightIndex(Math.round(e.nativeEvent.contentOffset.x / (spotlightWidth + spacing.md)))
+          }
+          scrollEventThrottle={64}
+        >
+          {SpotlightAssets.map((spot) => (
+            <Pressable
+              key={spot.key}
+              onPress={() => handleSelectCategory(spot.categorySlug)}
+              style={[styles.spotlightBannerCard, { width: spotlightWidth, height: spotlightWidth / SPOTLIGHT_RATIO }]}
+              accessibilityRole="button"
+              accessibilityLabel={spot.title}
+            >
+              <Image
+                source={spot.image}
+                style={styles.spotlightBannerImg}
+                resizeMode="cover"
+                fadeDuration={0}
+              />
+            </Pressable>
+          ))}
+        </ScrollView>
+        {SpotlightAssets.length > 1 && (
+          <View style={styles.spotlightDots}>
+            {SpotlightAssets.map((spot, i) => (
+              <View key={spot.key} style={[styles.spotlightDot, i === spotlightIndex && styles.spotlightDotActive]} />
+            ))}
+          </View>
+        )}
+      </View>
 
       {/* ========================================================
           4. MOST BOOKED SERVICES HORIZONTAL ROW (FROM PS-MOBILE)
@@ -390,53 +456,6 @@ export function HomeScreen() {
       )}
 
       {/* ========================================================
-          7. IN THE SPOTLIGHT CAROUSEL (MATCHING IMAGE 2)
-          ======================================================== */}
-      <View style={styles.sectionWrap}>
-        <Text style={styles.sectionHeading}>In the spotlight</Text>
-        <ScrollView
-          horizontal
-          snapToInterval={spotlightWidth + spacing.md}
-          snapToAlignment="start"
-          decelerationRate="fast"
-          disableIntervalMomentum
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.spotlightScroll}
-          onMomentumScrollEnd={(e) =>
-            setSpotlightIndex(Math.round(e.nativeEvent.contentOffset.x / (spotlightWidth + spacing.md)))
-          }
-          onScroll={(e) =>
-            setSpotlightIndex(Math.round(e.nativeEvent.contentOffset.x / (spotlightWidth + spacing.md)))
-          }
-          scrollEventThrottle={64}
-        >
-          {SpotlightAssets.map((spot) => (
-            <Pressable
-              key={spot.key}
-              onPress={() => handleSelectCategory(spot.categorySlug)}
-              style={[styles.spotlightBannerCard, { width: spotlightWidth, height: spotlightWidth / SPOTLIGHT_RATIO }]}
-              accessibilityRole="button"
-              accessibilityLabel={spot.title}
-            >
-              <Image
-                source={spot.image}
-                style={styles.spotlightBannerImg}
-                resizeMode="cover"
-                fadeDuration={0}
-              />
-            </Pressable>
-          ))}
-        </ScrollView>
-        {SpotlightAssets.length > 1 && (
-          <View style={styles.spotlightDots}>
-            {SpotlightAssets.map((spot, i) => (
-              <View key={spot.key} style={[styles.spotlightDot, i === spotlightIndex && styles.spotlightDotActive]} />
-            ))}
-          </View>
-        )}
-      </View>
-
-      {/* ========================================================
           9. TRUST BANNER: "You call. We fix it right."
           ======================================================== */}
       <View style={styles.trustBannerWrap}>
@@ -511,6 +530,9 @@ export function HomeScreen() {
     </ScrollView>
   );
 }
+
+/** Banner shown under the search bar (same artwork as the bathroom Spotlight). */
+const BATHROOM_PROMO_BANNER = require("../../assets/images/spotlight/bathroom-cleaning.webp");
 
 /** Spotlight artwork is 788 x 442. */
 const SPOTLIGHT_RATIO = 788 / 442;
@@ -972,6 +994,13 @@ const styles = StyleSheet.create({
   spotlightScroll: {
     gap: spacing.md,
     paddingVertical: 2,
+  },
+  searchPromoBanner: {
+    alignSelf: "center",
+    marginTop: spacing.md,
+    borderRadius: radii.xl,
+    overflow: "hidden",
+    backgroundColor: colors.surface,
   },
   spotlightDots: {
     flexDirection: "row",

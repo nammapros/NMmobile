@@ -279,21 +279,18 @@ const styles = StyleSheet.create({
     opacity: 0.65,
     transform: [{ scale: 0.95 }],
   },
+  // Icons sit directly on the page: no box, border or background.
   tileImageBox: {
-    width: "100%",
-    maxWidth: 112,
+    width: "62%",
+    maxWidth: 76,
     aspectRatio: 1,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    borderRadius: radii.lg,
   },
   tileImage: {
-    width: "86%",
-    height: "86%",
+    width: "100%",
+    height: "100%",
   },
   tileLabel: {
     fontSize: 12,
