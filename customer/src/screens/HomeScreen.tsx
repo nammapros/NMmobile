@@ -87,6 +87,11 @@ export function HomeScreen() {
       ? savedAddresses[0].line_1 || savedAddresses[0].locality || savedAddresses[0].label || selectedCity
       : selectedCity;
 
+  // Header shows where the service will be done (no promised arrival time).
+  const locationHeading = selectedLocation?.locality || selectedCity;
+  const locationSubline =
+    activeAddressLine && activeAddressLine !== locationHeading ? activeAddressLine : "Change location";
+
   const handleQuickSearch = (query: string) => {
     setSearchQuery(query);
     setSearchFocused(false);
@@ -164,11 +169,11 @@ export function HomeScreen() {
             accessibilityLabel={`Current location: ${activeAddressLine}`}
           >
             <View style={styles.locationTitleRow}>
-              <Text style={styles.etaHeading}>In 29 mins</Text>
+              <Text style={styles.etaHeading} numberOfLines={1}>{locationHeading}</Text>
               <Ionicons name="chevron-down" size={15} color={colors.white} />
             </View>
             <Text style={styles.locationDropdownText} numberOfLines={1}>
-              Home - {activeAddressLine}
+              {locationSubline}
             </Text>
           </Pressable>
 
@@ -388,7 +393,7 @@ export function HomeScreen() {
             {mostBooked.map((service) => {
               const inCart = cartItems.find((i) => i.service.id === service.id);
               const defaultPkg = service.packages?.[0];
-              const price = defaultPkg?.price_paise ?? service.starting_price_paise ?? 49900;
+              const price = defaultPkg?.price_paise ?? service.starting_price_paise ?? null;
 
               return (
                 <Pressable
@@ -409,7 +414,7 @@ export function HomeScreen() {
                     {service.name}
                   </Text>
                   <Text style={styles.productCardPrice}>
-                    Starts at {formatInr(price)}
+                    {price != null ? `Starts at ${formatInr(price)}` : "Price on inspection"}
                   </Text>
                   {inCart && defaultPkg ? (
                     <View style={styles.productStepper}>

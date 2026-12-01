@@ -31,37 +31,25 @@ export const ServiceCard = React.memo(function ServiceCard({ service }: { servic
   const packages = service.packages && service.packages.length > 0 ? service.packages : [];
   const options = packages.length;
 
-  const defaultPkg: Package =
-    options > 0
-      ? packages[0]
-      : {
-          id: `pkg-${service.id}`,
-          name: service.name,
-          pricing_model: "FIXED_PRICE",
-          duration_minutes: 60,
-          inclusions: ["Inspection", "Complete Service", "Post-service Testing"],
-          exclusions: ["Replacement parts if required"],
-          price_paise: service.starting_price_paise ?? 49900,
-        };
+  // Only real backend packages can be booked; never invent one.
+  const defaultPkg: Package | null = options > 0 ? packages[0] : null;
 
-  const inCart = cartItems.find(
-    (item) => item.service.id === service.id && item.pkg.id === defaultPkg.id
-  );
+  const inCart = defaultPkg
+    ? cartItems.find((item) => item.service.id === service.id && item.pkg.id === defaultPkg.id)
+    : undefined;
 
   const totalQtyInCart = cartItems
     .filter((item) => item.service.id === service.id)
     .reduce((sum, item) => sum + item.quantity, 0);
 
-  const unitPrice = defaultPkg.price_paise ?? service.starting_price_paise ?? null;
+  const unitPrice = defaultPkg?.price_paise ?? service.starting_price_paise ?? null;
+  // Strike-through only for an MRP the backend actually provides.
   const mrpPrice =
-    defaultPkg.mrp_paise ??
-    defaultPkg.original_price_paise ??
-    service.starting_mrp_paise ??
-    (unitPrice ? Math.round(unitPrice * 1.25) : null);
+    defaultPkg?.mrp_paise ?? defaultPkg?.original_price_paise ?? service.starting_mrp_paise ?? null;
   const showStrike = mrpPrice != null && unitPrice != null && mrpPrice > unitPrice;
-  const duration = defaultPkg.duration_minutes;
+  const duration = defaultPkg?.duration_minutes;
 
-  const rawInclusions = defaultPkg.inclusions || service.inclusions;
+  const rawInclusions = defaultPkg?.inclusions || service.inclusions;
   const points: string[] = normalizeInclusions(rawInclusions).slice(0, 2);
 
   const ratingAvg = service.average_rating ?? service.rating_avg;
@@ -74,9 +62,9 @@ export const ServiceCard = React.memo(function ServiceCard({ service }: { servic
 
   const handleAdd = (e: any) => {
     e?.stopPropagation?.();
-    if (options > 1) {
+    if (options !== 1 || !defaultPkg) {
       onDetails();
-    } else if (defaultPkg) {
+    } else {
       addToCart(service, defaultPkg, 1);
     }
   };
@@ -100,7 +88,9 @@ export const ServiceCard = React.memo(function ServiceCard({ service }: { servic
       onPress={onDetails}
       style={({ pressed }) => [styles.serviceRow, pressed && styles.serviceRowPressed]}
       accessibilityRole="button"
-      accessibilityLabel={`${service.name}, starting from ${formatInr(unitPrice)}`}
+      accessibilityLabel={
+        unitPrice != null ? `${service.name}, starting from ${formatInr(unitPrice)}` : service.name
+      }
     >
       {/* ========================================================
           LEFT COLUMN: Service Title, Rating, Price, Inclusions, View details
@@ -114,18 +104,12 @@ export const ServiceCard = React.memo(function ServiceCard({ service }: { servic
           {service.name}
         </Text>
 
-        {Boolean(ratingAvg != null && reviewCount > 0) ? (
-          <View style={styles.ratingRow}>
-            <Ionicons name="star" size={12} color={colors.primary} />
-            <Text style={styles.ratingText}>
-              {ratingAvg != null ? ratingAvg.toFixed(1) : "4.8"} ({reviewCount} reviews)
-            </Text>
-          </View>
-        ) : (
+        {/* Rating only when the backend has real reviews for this service. */}
+        {ratingAvg != null && reviewCount > 0 && (
           <View style={styles.ratingRow}>
             <Ionicons name="star" size={12} color={colors.gold} />
             <Text style={styles.ratingText}>
-              {service.rating_avg ? service.rating_avg.toFixed(1) : "4.8"} (48 reviews)
+              {Number(ratingAvg).toFixed(1)} ({reviewCount} {reviewCount === 1 ? "review" : "reviews"})
             </Text>
           </View>
         )}
@@ -133,7 +117,7 @@ export const ServiceCard = React.memo(function ServiceCard({ service }: { servic
         <View style={styles.priceRow}>
           <Text style={styles.priceBold}>
             {unitPrice != null
-              ? `${options > 1 || defaultPkg?.price_is_from ? "Starts at " : ""}${formatInr(unitPrice)}`
+              ? `${options !== 1 || defaultPkg?.price_is_from ? "Starts at " : ""}${formatInr(unitPrice)}`
               : "Price on inspection"}
           </Text>
           {Boolean(showStrike && mrpPrice) && (
@@ -236,24 +220,15 @@ export const MostBookedCard = React.memo(function MostBookedCard({
 }) {
   const { cartItems, addToCart, updateQuantity } = useApp();
 
-  const defaultPkg: Package =
-    service.packages && service.packages.length > 0
-      ? service.packages[0]
-      : {
-          id: `pkg-${service.id}`,
-          name: service.name,
-          pricing_model: "FIXED_PRICE",
-          price_paise: service.starting_price_paise ?? 49900,
-          inclusions: [],
-          exclusions: [],
-        };
+  const defaultPkg: Package | null =
+    service.packages && service.packages.length > 0 ? service.packages[0] : null;
 
-  const inCart = cartItems.find(
-    (item) => item.service.id === service.id && item.pkg.id === defaultPkg.id
-  );
+  const inCart = defaultPkg
+    ? cartItems.find((item) => item.service.id === service.id && item.pkg.id === defaultPkg.id)
+    : undefined;
 
-  const pricePaise = defaultPkg.price_paise ?? service.starting_price_paise ?? 49900;
-  const mrpPaise = service.starting_mrp_paise ?? Math.round(pricePaise * 1.3);
+  const pricePaise = defaultPkg?.price_paise ?? service.starting_price_paise ?? null;
+  const mrpPaise = defaultPkg?.mrp_paise ?? service.starting_mrp_paise ?? null;
 
   return (
     <View style={styles.mostBookedItem}>
@@ -269,7 +244,7 @@ export const MostBookedCard = React.memo(function MostBookedCard({
 
         {/* Floating Add Button overlapping bottom-right corner matching web */}
         <View style={styles.floatingAddWrapper}>
-          {inCart ? (
+          {inCart && defaultPkg ? (
             <View style={styles.mostBookedStepper}>
               <Pressable
                 onPress={() => updateQuantity(service.id, defaultPkg.id, -1)}
@@ -287,7 +262,7 @@ export const MostBookedCard = React.memo(function MostBookedCard({
             </View>
           ) : (
             <Pressable
-              onPress={() => addToCart(service, defaultPkg, 1)}
+              onPress={() => (defaultPkg ? addToCart(service, defaultPkg, 1) : onOpen(service))}
               style={styles.mostBookedAddBtn}
             >
               <Text style={styles.mostBookedAddBtnText}>Add</Text>
@@ -302,8 +277,10 @@ export const MostBookedCard = React.memo(function MostBookedCard({
           {service.name}
         </Text>
         <View style={styles.mostBookedPriceRow}>
-          <Text style={styles.mostBookedPrice}>From {formatInr(pricePaise)}</Text>
-          {Boolean(mrpPaise > pricePaise) && (
+          <Text style={styles.mostBookedPrice}>
+            {pricePaise != null ? `From ${formatInr(pricePaise)}` : "Price on inspection"}
+          </Text>
+          {pricePaise != null && mrpPaise != null && mrpPaise > pricePaise && (
             <Text style={styles.mostBookedMrp}>{formatInr(mrpPaise)}</Text>
           )}
         </View>
