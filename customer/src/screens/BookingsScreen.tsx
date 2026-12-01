@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -13,21 +13,34 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api } from "../api";
-import { getServiceImage, ServiceBannerAssets } from "../assets";
+import { api, ApiError } from "../api";
+import { getServiceImage } from "../assets";
+import { RazorpayCheckout, type RazorpayOrder, type RazorpaySuccess } from "../components/RazorpayCheckout";
 import { formatInr } from "../components/ServiceCard";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
 import type { Booking } from "../types";
+import {
+  bookingProgressIndex,
+  bookingStatusLabel,
+  isClosedBooking,
+  PROGRESS_STEPS,
+} from "../utils/bookingStatus";
+import { formatSlotDayLong, formatSlotTime } from "../utils/checkout";
+
+function slotSummary(b: Booking): string {
+  if (!b.slot?.start_at) return "";
+  return `${formatSlotDayLong(b.slot.start_at)} · ${formatSlotTime(b.slot.start_at)}${
+    b.slot.end_at ? ` – ${formatSlotTime(b.slot.end_at)}` : ""
+  }`;
+}
 
 export function BookingsScreen() {
   const {
-    activeTab,
     setActiveTab,
     activeTrackingBooking,
     setActiveTrackingBooking,
@@ -36,309 +49,259 @@ export function BookingsScreen() {
     setRatingBooking,
     user,
     setIsAuthOpen,
+    bookingsVersion,
+    notifyBookingsChanged,
   } = useApp();
 
   const [activeSegment, setActiveSegment] = useState<"upcoming" | "completed">("upcoming");
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [paymentOrder, setPaymentOrder] = useState<RazorpayOrder | null>(null);
 
-  // Default simulated bookings matching Screen 17 in Mockup
-  const defaultMockBookings: Booking[] = [
-    {
-      id: "NP100456",
-      reference: "NP100456",
-      service: "Washing Machine Repair - Inspection",
-      package: "Inspection & Diagnosis",
-      service_name: "Washing Machine Repair - Inspection",
-      package_name: "Inspection & Diagnosis",
-      status: "CONFIRMED",
-      payment_status: "PAID",
-      created_at: "2026-11-18T10:00:00Z",
-      scheduled_date: "Wed, 18 Nov 2026",
-      scheduled_slot: "2:00 PM - 4:00 PM",
-      scheduled_at: "2026-11-18T14:00:00Z",
-      price: {
-        lines: [{ code: "SERVICE", amount_paise: 19900 }],
-        total_paise: 19900,
-        currency: "INR",
-      },
-      slot: {
-        start_at: "2026-11-18T14:00:00Z",
-        end_at: "2026-11-18T16:00:00Z",
-      },
-      total_amount_paise: 19900,
-      address: {
-        locality: "Anna Nagar",
-        city: "Chennai",
-        postal_code: "600040",
-        line_1: "No. 12, 3rd Street, Anna Nagar, Chennai - 600040",
-      },
-      technician: {
-        name: "Ramesh K.",
-        display_name: "Ramesh K.",
-        phone: "+91 98765 00001",
-        status: "ON_THE_WAY",
-        rating: 4.9,
-      },
-    },
-    {
-      id: "NP100457",
-      reference: "NP100457",
-      service: "Overhead Water Tank Cleaning",
-      package: "Sintex / Overhead Tank Clean",
-      service_name: "Overhead Water Tank Cleaning",
-      package_name: "Sintex / Overhead Tank Clean",
-      status: "CONFIRMED",
-      payment_status: "PAID",
-      created_at: "2026-11-18T10:30:00Z",
-      scheduled_date: "Wed, 18 Nov 2026",
-      scheduled_slot: "2:00 PM - 4:00 PM",
-      scheduled_at: "2026-11-18T14:00:00Z",
-      price: {
-        lines: [{ code: "SERVICE", amount_paise: 77900 }],
-        total_paise: 77900,
-        currency: "INR",
-      },
-      slot: {
-        start_at: "2026-11-18T14:00:00Z",
-        end_at: "2026-11-18T16:00:00Z",
-      },
-      total_amount_paise: 77900,
-      address: {
-        locality: "Anna Nagar",
-        city: "Chennai",
-        postal_code: "600040",
-        line_1: "No. 12, 3rd Street, Anna Nagar, Chennai - 600040",
-      },
-      technician: {
-        name: "Ramesh K.",
-        display_name: "Ramesh K.",
-        phone: "+91 98765 00001",
-        status: "ON_THE_WAY",
-        rating: 4.9,
-      },
-    },
-  ];
-
-  const loadBookings = async () => {
+  const loadBookings = useCallback(async () => {
+    if (!user) {
+      setBookings([]);
+      setLoadError(null);
+      return;
+    }
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await api.bookings();
-      if (data && data.results && data.results.length > 0) {
-        setBookings(data.results);
-      } else {
-        setBookings(defaultMockBookings);
-      }
-    } catch {
-      setBookings(defaultMockBookings);
+      setBookings(data.results ?? []);
+    } catch (err) {
+      setLoadError(
+        err instanceof ApiError && err.message ? err.message : "Could not load your bookings. Pull to retry."
+      );
     } finally {
       setLoading(false);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
     loadBookings();
-  }, []);
+  }, [loadBookings, bookingsVersion]);
 
-  const upcomingBookings = bookings.filter(
-    (b) => !["COMPLETED", "CANCELLED"].includes(b.status)
-  );
-  const completedBookings = bookings.filter((b) =>
-    ["COMPLETED", "CANCELLED"].includes(b.status)
-  );
+  // Refresh the open booking so its status is current.
+  useEffect(() => {
+    if (!activeTrackingBooking?.id || !user) return;
+    api
+      .booking(activeTrackingBooking.id)
+      .then((latest) => setActiveTrackingBooking(latest))
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTrackingBooking?.id]);
 
-  const displayedList =
-    activeSegment === "upcoming" ? upcomingBookings : completedBookings;
-
-  const handleBookingCardPress = (booking: Booking) => {
-    setActiveTrackingBooking(booking);
-  };
+  const upcomingBookings = bookings.filter((b) => !isClosedBooking(b.status));
+  const completedBookings = bookings.filter((b) => isClosedBooking(b.status));
+  const displayedList = activeSegment === "upcoming" ? upcomingBookings : completedBookings;
 
   const handleCallTechnician = (phone?: string) => {
-    const num = phone || "+919876500001";
-    Linking.openURL(`tel:${num}`).catch(() => {
-      Alert.alert("Call Technician", `Call ${num}`);
-    });
+    if (!phone) return;
+    Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call professional", phone));
   };
 
-  const handleOpenChat = () => {
-    const raw = activeTrackingBooking?.technician?.phone?.replace(/[^0-9]/g, "") || "919876500001";
-    const phone = raw.startsWith("91") ? raw : `91${raw}`;
-    const name = activeTrackingBooking?.technician?.display_name || "Ramesh";
-    const bookingRef = activeTrackingBooking?.id || "NP100456";
-    const msg = encodeURIComponent(`Hi ${name}, checking on my NammaPros booking #${bookingRef}.`);
-    const waUrl = `whatsapp://send?phone=${phone}&text=${msg}`;
-    const webWa = `https://wa.me/${phone}?text=${msg}`;
-
-    Linking.canOpenURL(waUrl)
-      .then((supported) => {
-        if (supported) {
-          return Linking.openURL(waUrl);
-        }
-        return Linking.openURL(webWa);
-      })
-      .catch(() => {
-        Alert.alert(
-          "Direct Message",
-          `Chat connected with ${name}: "On my way to your address, reaching in ~15 mins."`
-        );
-      });
+  const handleCancel = (booking: Booking) => {
+    Alert.alert("Cancel booking?", `Booking ${booking.reference} will be cancelled.`, [
+      { text: "Keep booking", style: "cancel" },
+      {
+        text: "Cancel booking",
+        style: "destructive",
+        onPress: async () => {
+          setCancelling(true);
+          try {
+            await api.cancelBooking(booking.id, booking.version ?? 1);
+            const latest = await api.booking(booking.id);
+            setActiveTrackingBooking(latest);
+            notifyBookingsChanged();
+          } catch (err) {
+            Alert.alert(
+              "Could not cancel",
+              err instanceof Error && err.message ? err.message : "Please try again or contact support."
+            );
+          } finally {
+            setCancelling(false);
+          }
+        },
+      },
+    ]);
   };
 
-  const handleOpenRating = (booking: Booking) => {
+  const reloadDetail = async (bookingId: string) => {
+    try {
+      const latest = await api.booking(bookingId);
+      setActiveTrackingBooking(latest);
+      notifyBookingsChanged();
+      return latest;
+    } catch {
+      return null;
+    }
+  };
+
+  const handlePayNow = async (booking: Booking) => {
+    setPaying(true);
+    try {
+      setPaymentOrder(await api.paymentOrder(booking.id));
+    } catch (err) {
+      Alert.alert("Payment unavailable", err instanceof Error && err.message ? err.message : "Please try again.");
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  const handlePaymentSuccess = async (result: RazorpaySuccess) => {
+    const booking = activeTrackingBooking;
+    setPaymentOrder(null);
+    if (!booking) return;
+    setPaying(true);
+    await api.verifyPayment(booking.id, result).catch(() => undefined);
+    const latest = await reloadDetail(booking.id);
+    setPaying(false);
+    if (latest?.status === "AWAITING_PAYMENT") {
+      Alert.alert("Confirming payment", "We're confirming your payment. Please don't pay again yet.");
+    }
+  };
+
+  const openRating = (booking: Booking) => {
     setRatingBooking(booking);
     setIsRatingModalOpen(true);
   };
 
-  const getBookingThumb = (name?: string) => {
-    return getServiceImage({ name });
-  };
+  const detail = activeTrackingBooking;
+  const progress = detail ? bookingProgressIndex(detail.status) : -1;
+  const canRate = Boolean(detail?.can_review);
 
   return (
     <SwipeBackContainer onBack={() => setActiveTab("home")} style={styles.container}>
-      {/* ========================================================
-          SCREEN 17: MY BOOKINGS
-          ======================================================== */}
-      {/* Top Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>My Bookings</Text>
       </View>
 
-      {/* Segmented Pill Tabs: Upcoming | Completed */}
-      <View style={styles.segmentWrapper}>
-        <Pressable
-          onPress={() => setActiveSegment("upcoming")}
-          style={[
-            styles.segmentBtn,
-            activeSegment === "upcoming" && styles.segmentBtnActive,
-          ]}
-        >
-          <Text
-            style={[
-              styles.segmentBtnText,
-              activeSegment === "upcoming" && styles.segmentBtnTextActive,
-            ]}
-          >
-            Upcoming
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setActiveSegment("completed")}
-          style={[
-            styles.segmentBtn,
-            activeSegment === "completed" && styles.segmentBtnActive,
-          ]}
-        >
-          <Text
-            style={[
-              styles.segmentBtnText,
-              activeSegment === "completed" && styles.segmentBtnTextActive,
-            ]}
-          >
-            Completed
-          </Text>
-        </Pressable>
-      </View>
-
-      {/* Bookings List */}
-      <ScrollView
-        style={styles.listScroll}
-        contentContainerStyle={styles.listContent}
-        refreshControl={
-          <RefreshControl
-            refreshing={loading}
-            onRefresh={loadBookings}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        }
-      >
-        {displayedList.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <Ionicons name="calendar-outline" size={48} color={colors.subtle} />
-            <Text style={styles.emptyTitle}>
-              No {activeSegment} bookings
-            </Text>
-            <Text style={styles.emptySub}>
-              Book trusted home services with upfront pricing and direct slot scheduling.
-            </Text>
-            <Pressable
-              onPress={() => setActiveTab("services")}
-              style={styles.bookNewBtn}
-            >
-              <Text style={styles.bookNewBtnText}>Explore Services</Text>
-            </Pressable>
-          </View>
-        ) : (
-          displayedList.map((booking) => {
-            const isCompleted = ["COMPLETED", "CANCELLED"].includes(booking.status);
-            const statusLabel = isCompleted
-              ? booking.status === "CANCELLED" ? "CANCELLED" : "COMPLETED"
-              : booking.technician?.status === "ON_THE_WAY" ? "ON THE WAY" : "CONFIRMED";
-            const techName = booking.technician?.display_name || booking.technician?.name || "Technician Assigned";
-            const slotText = `${booking.scheduled_date || "Wed, 18 Nov 2026"} · ${booking.scheduled_slot || "2:00 PM - 4:00 PM"}`;
-            const priceText = formatInr(booking.total_amount_paise ?? booking.price?.total_paise ?? 19900);
-
-            return (
+      {!user ? (
+        <View style={styles.emptyBox}>
+          <Ionicons name="person-circle-outline" size={52} color={colors.subtle} />
+          <Text style={styles.emptyTitle}>Sign in to see your bookings</Text>
+          <Text style={styles.emptySub}>Your upcoming and past NammaPros bookings appear here.</Text>
+          <Pressable onPress={() => setIsAuthOpen(true)} style={styles.bookNewBtn}>
+            <Text style={styles.bookNewBtnText}>Login / Sign up</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <>
+          <View style={styles.segmentWrapper}>
+            {(["upcoming", "completed"] as const).map((seg) => (
               <Pressable
-                key={booking.id}
-                onPress={() => handleBookingCardPress(booking)}
-                style={({ pressed }) => [styles.bookingCard, pressed && { opacity: 0.75 }]}
+                key={seg}
+                onPress={() => setActiveSegment(seg)}
+                style={[styles.segmentBtn, activeSegment === seg && styles.segmentBtnActive]}
                 accessibilityRole="button"
-                accessibilityLabel={`${booking.service_name || booking.service}, ${statusLabel}`}
               >
-                <Image
-                  source={getBookingThumb(booking.service_name || booking.service)}
-                  style={styles.bookingThumb}
-                  resizeMode="cover"
-                  fadeDuration={0}
-                />
-                <View style={styles.bookingCardDetails}>
-                  <View style={[styles.statusPill, isCompleted ? styles.statusPillClosed : styles.statusPillOpen]}>
-                    <Text style={[styles.statusPillText, isCompleted ? styles.statusPillTextClosed : styles.statusPillTextOpen]}>
-                      {statusLabel}
-                    </Text>
-                  </View>
-
-                  <Text style={styles.bookingServiceTitle} numberOfLines={1}>
-                    {booking.service_name || booking.service}
-                  </Text>
-
-                  <View style={styles.bookingMetaRow}>
-                    <Ionicons name="person-outline" size={13} color={colors.muted} />
-                    <Text style={styles.bookingMetaText} numberOfLines={1}>
-                      {techName}
-                    </Text>
-                  </View>
-
-                  <View style={styles.bookingMetaRow}>
-                    <Ionicons name="calendar-outline" size={13} color={colors.muted} />
-                    <Text style={styles.bookingMetaText} numberOfLines={1}>
-                      {slotText}
-                    </Text>
-                  </View>
-
-                  <View style={styles.bookingCardFooter}>
-                    <Text style={styles.bookingPrice}>{priceText}</Text>
-                    <View style={styles.trackActionRow}>
-                      <Text style={styles.trackActionText}>Track & Details</Text>
-                      <Ionicons name="chevron-forward" size={14} color={colors.primary} />
-                    </View>
-                  </View>
-                </View>
+                <Text style={[styles.segmentBtnText, activeSegment === seg && styles.segmentBtnTextActive]}>
+                  {seg === "upcoming" ? "Upcoming" : "Past"}
+                </Text>
               </Pressable>
-            );
-          })
-        )}
-      </ScrollView>
+            ))}
+          </View>
 
-      {/* ========================================================
-          SCREEN 18 & 19: LIVE TRACKING & BOOKING DETAILS MODAL
-          ======================================================== */}
-      {Boolean(activeTrackingBooking) && (
+          <ScrollView
+            style={styles.listScroll}
+            contentContainerStyle={styles.listContent}
+            refreshControl={
+              <RefreshControl
+                refreshing={loading}
+                onRefresh={loadBookings}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+              />
+            }
+          >
+            {loadError ? (
+              <View style={styles.emptyBox}>
+                <Ionicons name="cloud-offline-outline" size={48} color={colors.subtle} />
+                <Text style={styles.emptyTitle}>Couldn&apos;t load bookings</Text>
+                <Text style={styles.emptySub}>{loadError}</Text>
+                <Pressable onPress={loadBookings} style={styles.bookNewBtn}>
+                  <Text style={styles.bookNewBtnText}>Try again</Text>
+                </Pressable>
+              </View>
+            ) : displayedList.length === 0 && !loading ? (
+              <View style={styles.emptyBox}>
+                <Ionicons name="calendar-outline" size={48} color={colors.subtle} />
+                <Text style={styles.emptyTitle}>
+                  {activeSegment === "upcoming" ? "No upcoming bookings" : "No past bookings"}
+                </Text>
+                <Text style={styles.emptySub}>
+                  Book trusted home services with upfront pricing and direct slot scheduling.
+                </Text>
+                <Pressable onPress={() => setActiveTab("services")} style={styles.bookNewBtn}>
+                  <Text style={styles.bookNewBtnText}>Explore Services</Text>
+                </Pressable>
+              </View>
+            ) : (
+              displayedList.map((booking) => {
+                const closed = isClosedBooking(booking.status);
+                const statusLabel = bookingStatusLabel(booking.status).toUpperCase();
+                const techName = booking.technician?.name;
+                return (
+                  <Pressable
+                    key={booking.id}
+                    onPress={() => setActiveTrackingBooking(booking)}
+                    style={({ pressed }) => [styles.bookingCard, pressed && { opacity: 0.75 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${booking.service}, ${statusLabel}`}
+                  >
+                    <Image
+                      source={getServiceImage({ name: booking.service })}
+                      style={styles.bookingThumb}
+                      resizeMode="cover"
+                      fadeDuration={0}
+                    />
+                    <View style={styles.bookingCardDetails}>
+                      <View style={[styles.statusPill, closed ? styles.statusPillClosed : styles.statusPillOpen]}>
+                        <Text style={[styles.statusPillText, closed ? styles.statusPillTextClosed : styles.statusPillTextOpen]}>
+                          {statusLabel}
+                        </Text>
+                      </View>
+                      <Text style={styles.bookingServiceTitle} numberOfLines={1}>
+                        {booking.service}
+                      </Text>
+                      <View style={styles.bookingMetaRow}>
+                        <Ionicons name="person-outline" size={13} color={colors.muted} />
+                        <Text style={styles.bookingMetaText} numberOfLines={1}>
+                          {techName || (closed ? "—" : "Professional to be assigned")}
+                        </Text>
+                      </View>
+                      <View style={styles.bookingMetaRow}>
+                        <Ionicons name="calendar-outline" size={13} color={colors.muted} />
+                        <Text style={styles.bookingMetaText} numberOfLines={1}>
+                          {slotSummary(booking)}
+                        </Text>
+                      </View>
+                      <View style={styles.bookingCardFooter}>
+                        <Text style={styles.bookingPrice}>
+                          {booking.price?.total_paise != null ? formatInr(booking.price.total_paise) : ""}
+                        </Text>
+                        <View style={styles.trackActionRow}>
+                          <Text style={styles.trackActionText}>Details</Text>
+                          <Ionicons name="chevron-forward" size={14} color={colors.primary} />
+                        </View>
+                      </View>
+                    </View>
+                  </Pressable>
+                );
+              })
+            )}
+          </ScrollView>
+        </>
+      )}
+
+      {/* Booking details */}
+      {Boolean(detail) && detail && (
         <Modal
-          visible={Boolean(activeTrackingBooking)}
+          visible
           animationType="slide"
           transparent={false}
           statusBarTranslucent={false}
@@ -346,207 +309,238 @@ export function BookingsScreen() {
         >
           <SafeAreaView style={styles.trackingSafeArea} edges={["top", "left", "right", "bottom"]}>
             <SwipeBackContainer onBack={() => setActiveTrackingBooking(null)} style={{ flex: 1 }}>
-              {/* Modal Header */}
-            <View style={styles.trackingHeader}>
-              <Pressable
-                onPress={() => setActiveTrackingBooking(null)}
-                style={styles.trackingHeaderBackBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Back"
-              >
-                <Ionicons name="arrow-back" size={24} color={colors.ink} />
-              </Pressable>
-              <Text style={styles.trackingHeaderTitle}>Booking Details</Text>
-              <View style={styles.inProgressPill}>
-                <Text style={styles.inProgressPillText}>In Progress</Text>
-              </View>
-            </View>
-
-            <ScrollView style={styles.trackingScroll} contentContainerStyle={styles.trackingContent}>
-              {/* Banner: "Our professional is on the way" */}
-              <View style={styles.onTheWayBanner}>
-                <Ionicons name="bicycle-outline" size={20} color={colors.primary} />
-                <Text style={styles.onTheWayText}>Our professional is on the way</Text>
-              </View>
-
-              {/* Service Status Stepper */}
-              <View style={styles.statusStepperCard}>
-                <View style={styles.stepperStepItem}>
-                  <View style={[styles.stepDot, styles.stepDotDone]}>
-                    <Ionicons name="checkmark" size={12} color={colors.white} />
-                  </View>
-                  <Text style={styles.stepLabelDone}>Confirmed</Text>
-                </View>
-                <View style={[styles.stepLine, styles.stepLineDone]} />
-                <View style={styles.stepperStepItem}>
-                  <View style={[styles.stepDot, styles.stepDotDone]}>
-                    <Ionicons name="checkmark" size={12} color={colors.white} />
-                  </View>
-                  <Text style={styles.stepLabelDone}>Assigned</Text>
-                </View>
-                <View style={[styles.stepLine, styles.stepLineActive]} />
-                <View style={styles.stepperStepItem}>
-                  <View style={[styles.stepDot, styles.stepDotActive]}>
-                    <Ionicons name="bicycle" size={13} color={colors.white} />
-                  </View>
-                  <Text style={styles.stepLabelActive}>On The Way</Text>
-                </View>
-                <View style={styles.stepLine} />
-                <View style={styles.stepperStepItem}>
-                  <View style={styles.stepDot}>
-                    <Ionicons name="time" size={11} color={colors.muted} />
-                  </View>
-                  <Text style={styles.stepLabel}>In Progress</Text>
+              <View style={styles.trackingHeader}>
+                <Pressable
+                  onPress={() => setActiveTrackingBooking(null)}
+                  style={styles.trackingHeaderBackBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back"
+                >
+                  <Ionicons name="arrow-back" size={24} color={colors.ink} />
+                </Pressable>
+                <Text style={styles.trackingHeaderTitle}>Booking Details</Text>
+                <View style={styles.inProgressPill}>
+                  <Text style={styles.inProgressPillText}>{bookingStatusLabel(detail.status)}</Text>
                 </View>
               </View>
 
-              {/* Simulated Live Route Map View */}
-              <View style={styles.mapSimulationContainer}>
-                {/* Background Map Grid & Roads */}
-                <View style={styles.mapRoadH1} />
-                <View style={styles.mapRoadH2} />
-                <View style={styles.mapRoadV1} />
-                <View style={styles.mapRoadV2} />
+              <ScrollView style={styles.trackingScroll} contentContainerStyle={styles.trackingContent}>
+                <Text style={extra.reference}>Booking ID: {detail.reference}</Text>
 
-                {/* Simulated SVG-style curved route line */}
-                <View style={styles.routeTrack}>
-                  <View style={styles.routePinStart}>
-                    <Ionicons name="navigate-circle" size={28} color={colors.primary} />
-                  </View>
-                  <View style={styles.routeDottedLine} />
-                  <View style={styles.routePinEnd}>
-                    <Ionicons name="home" size={20} color={colors.ink} />
-                  </View>
-                </View>
-
-                {/* Floating ETA Pill */}
-                <View style={styles.etaPill}>
-                  <Text style={styles.etaText}>Arriving in ~15 mins</Text>
-                </View>
-              </View>
-
-              {/* Technician Profile Card matching Screen 18 */}
-              <View style={styles.technicianCard}>
-                <View style={styles.technicianLeft}>
-                  <View style={styles.technicianAvatarCircle}>
-                    <Ionicons name="person" size={22} color={colors.primary} />
-                  </View>
-                  <View>
-                    <Text style={styles.technicianName}>
-                      {activeTrackingBooking?.technician?.display_name ||
-                        activeTrackingBooking?.technician?.name ||
-                        "Ramesh K."}
+                {detail.status === "AWAITING_PAYMENT" && (
+                  <View style={styles.onTheWayBanner}>
+                    <Ionicons name="card-outline" size={20} color={colors.primary} />
+                    <Text style={styles.onTheWayText}>
+                      {detail.payment_attempt_unresolved
+                        ? "We're checking your payment. Please don't pay again yet."
+                        : "Payment pending. Pay now to confirm this booking before the slot is released."}
                     </Text>
-                    <Text style={styles.technicianRole}>Service Professional</Text>
                   </View>
-                </View>
-
-                <View style={styles.technicianActions}>
+                )}
+                {detail.status === "AWAITING_PAYMENT" && (
                   <Pressable
                     onPress={() =>
-                      handleCallTechnician(activeTrackingBooking?.technician?.phone)
+                      detail.payment_attempt_unresolved ? reloadDetail(detail.id) : handlePayNow(detail)
                     }
-                    style={styles.techIconBtn}
+                    disabled={paying}
+                    style={[styles.rateServiceBtn, paying && { opacity: 0.6 }]}
                     accessibilityRole="button"
-                    accessibilityLabel="Call Professional"
                   >
-                    <Ionicons name="call" size={17} color={colors.white} />
-                  </Pressable>
-                  <Pressable
-                    onPress={handleOpenChat}
-                    style={[styles.techIconBtn, { backgroundColor: colors.ink }]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Chat with Professional"
-                  >
-                    <Ionicons name="chatbubble" size={16} color={colors.white} />
-                  </Pressable>
-                </View>
-              </View>
-
-              {/* Booking Details Section matching Screen 19 */}
-              <View style={styles.detailsCard}>
-                <View style={styles.detailItemRow}>
-                  <Image
-                    source={getBookingThumb(
-                      activeTrackingBooking?.service_name || activeTrackingBooking?.service
+                    {paying ? (
+                      <ActivityIndicator color={colors.white} />
+                    ) : (
+                      <Text style={styles.rateServiceBtnText}>
+                        {detail.payment_attempt_unresolved ? "Check payment status" : "Pay now"}
+                      </Text>
                     )}
-                    style={styles.detailItemThumb}
-                    resizeMode="cover"
-                    fadeDuration={0}
-                  />
-                  <View style={styles.detailItemTextWrap}>
-                    <Text style={styles.detailItemName}>
-                      {activeTrackingBooking?.service_name || activeTrackingBooking?.service}
-                    </Text>
-                    <Text style={styles.detailItemPrice}>
-                      {formatInr(
-                        activeTrackingBooking?.total_amount_paise ??
-                          activeTrackingBooking?.price?.total_paise ??
-                          19900
-                      )}
+                  </Pressable>
+                )}
+
+                {progress >= 0 && (
+                  <View style={styles.statusStepperCard}>
+                    {PROGRESS_STEPS.map((label, idx) => {
+                      const done = idx < progress || progress === PROGRESS_STEPS.length - 1;
+                      const active = idx === progress && !done;
+                      return (
+                        <React.Fragment key={label}>
+                          {idx > 0 && (
+                            <View style={[styles.stepLine, idx <= progress && styles.stepLineDone]} />
+                          )}
+                          <View style={styles.stepperStepItem}>
+                            <View style={[styles.stepDot, done && styles.stepDotDone, active && styles.stepDotActive]}>
+                              <Ionicons
+                                name={done || active ? "checkmark" : "time"}
+                                size={11}
+                                color={done || active ? colors.white : colors.muted}
+                              />
+                            </View>
+                            <Text style={done ? styles.stepLabelDone : active ? styles.stepLabelActive : styles.stepLabel}>
+                              {label}
+                            </Text>
+                          </View>
+                        </React.Fragment>
+                      );
+                    })}
+                  </View>
+                )}
+
+                {Boolean(detail.start_otp_code) && !isClosedBooking(detail.status) && (
+                  <View style={styles.onTheWayBanner}>
+                    <Ionicons name="key-outline" size={20} color={colors.primary} />
+                    <Text style={styles.onTheWayText}>
+                      Share start code {detail.start_otp_code} with the professional when they arrive.
                     </Text>
                   </View>
-                </View>
+                )}
 
-                <View style={styles.detailDivider} />
-
-                {/* Date & Time */}
-                <View style={styles.detailMetaRow}>
-                  <Ionicons name="calendar-outline" size={18} color={colors.muted} />
-                  <View style={styles.detailMetaTextWrap}>
-                    <Text style={styles.detailMetaLabel}>Date &amp; Time</Text>
-                    <Text style={styles.detailMetaValue}>
-                      {activeTrackingBooking?.scheduled_date || "Wed, 18 Nov 2026"},{" "}
-                      {activeTrackingBooking?.scheduled_slot || "2:00 PM - 4:00 PM"}
+                {detail.technician ? (
+                  <View style={styles.technicianCard}>
+                    <View style={styles.technicianLeft}>
+                      <View style={styles.technicianAvatarCircle}>
+                        <Ionicons name="person" size={22} color={colors.primary} />
+                      </View>
+                      <View>
+                        <Text style={styles.technicianName}>{detail.technician.name}</Text>
+                        <Text style={styles.technicianRole}>
+                          Service Professional
+                          {detail.technician.rating ? ` · ${detail.technician.rating} ★` : ""}
+                        </Text>
+                      </View>
+                    </View>
+                    {Boolean(detail.technician.phone) && (
+                      <View style={styles.technicianActions}>
+                        <Pressable
+                          onPress={() => handleCallTechnician(detail.technician?.phone)}
+                          style={styles.techIconBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel="Call professional"
+                        >
+                          <Ionicons name="call" size={17} color={colors.white} />
+                        </Pressable>
+                      </View>
+                    )}
+                  </View>
+                ) : !isClosedBooking(detail.status) && detail.status !== "AWAITING_PAYMENT" ? (
+                  <View style={styles.onTheWayBanner}>
+                    <Ionicons name="time-outline" size={20} color={colors.primary} />
+                    <Text style={styles.onTheWayText}>
+                      We&apos;ll assign a verified professional and notify you.
                     </Text>
                   </View>
-                </View>
+                ) : null}
 
-                {/* Address */}
-                <View style={styles.detailMetaRow}>
-                  <Ionicons name="location-outline" size={18} color={colors.muted} />
-                  <View style={styles.detailMetaTextWrap}>
-                    <Text style={styles.detailMetaLabel}>Address</Text>
-                    <Text style={styles.detailMetaValue}>
-                      {activeTrackingBooking?.address?.line_1 ||
-                        "No. 12, 3rd Street, Anna Nagar, Chennai - 600040"}
-                    </Text>
+                <View style={styles.detailsCard}>
+                  {(detail.items?.length ? detail.items : [{ service: detail.service, package: detail.package, package_id: "", quantity: 1 }]).map(
+                    (item, idx) => (
+                      <View key={`${item.package_id}-${idx}`} style={styles.detailItemRow}>
+                        <Image
+                          source={getServiceImage({ name: item.service })}
+                          style={styles.detailItemThumb}
+                          resizeMode="cover"
+                          fadeDuration={0}
+                        />
+                        <View style={styles.detailItemTextWrap}>
+                          <Text style={styles.detailItemName}>
+                            {item.service}
+                            {item.quantity > 1 ? ` × ${item.quantity}` : ""}
+                          </Text>
+                          <Text style={styles.detailMetaLabel}>{item.package}</Text>
+                        </View>
+                      </View>
+                    )
+                  )}
+
+                  <View style={styles.detailDivider} />
+
+                  <View style={styles.detailMetaRow}>
+                    <Ionicons name="calendar-outline" size={18} color={colors.muted} />
+                    <View style={styles.detailMetaTextWrap}>
+                      <Text style={styles.detailMetaLabel}>Date &amp; Time</Text>
+                      <Text style={styles.detailMetaValue}>{slotSummary(detail)}</Text>
+                    </View>
                   </View>
+
+                  <View style={styles.detailMetaRow}>
+                    <Ionicons name="location-outline" size={18} color={colors.muted} />
+                    <View style={styles.detailMetaTextWrap}>
+                      <Text style={styles.detailMetaLabel}>Address</Text>
+                      <Text style={styles.detailMetaValue}>{detail.address?.line_1}</Text>
+                    </View>
+                  </View>
+
+                  {detail.price?.total_paise != null && (
+                    <View style={styles.detailMetaRow}>
+                      <Ionicons name="receipt-outline" size={18} color={colors.muted} />
+                      <View style={styles.detailMetaTextWrap}>
+                        <Text style={styles.detailMetaLabel}>Total · {detail.payment_status?.replace(/_/g, " ").toLowerCase()}</Text>
+                        <Text style={styles.detailMetaValue}>{formatInr(detail.price.total_paise)}</Text>
+                      </View>
+                    </View>
+                  )}
+
+                  <View style={styles.detailDivider} />
+
+                  <Pressable onPress={() => setIsHelpModalOpen(true)} style={styles.needHelpBtn}>
+                    <Ionicons name="help-circle-outline" size={18} color={colors.primary} />
+                    <Text style={styles.needHelpBtnText}>Need Help? Contact Support</Text>
+                    <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+                  </Pressable>
                 </View>
 
-                <View style={styles.detailDivider} />
+                {Boolean(detail.can_cancel) && (
+                  <Pressable
+                    onPress={() => handleCancel(detail)}
+                    disabled={cancelling}
+                    style={[extra.cancelBtn, cancelling && { opacity: 0.6 }]}
+                    accessibilityRole="button"
+                  >
+                    {cancelling ? (
+                      <ActivityIndicator color={colors.primary} />
+                    ) : (
+                      <Text style={extra.cancelBtnText}>Cancel booking</Text>
+                    )}
+                  </Pressable>
+                )}
 
-                {/* Need Help link */}
-                <Pressable
-                  onPress={() => setIsHelpModalOpen(true)}
-                  style={styles.needHelpBtn}
-                >
-                  <Ionicons name="help-circle-outline" size={18} color={colors.primary} />
-                  <Text style={styles.needHelpBtnText}>Need Help? Contact Support</Text>
-                  <Ionicons name="chevron-forward" size={16} color={colors.muted} />
-                </Pressable>
-              </View>
-
-              {/* Rate Service Button */}
-              <Pressable
-                onPress={() => {
-                  if (activeTrackingBooking) {
-                    handleOpenRating(activeTrackingBooking);
-                  }
-                }}
-                style={styles.rateServiceBtn}
-              >
-                <Ionicons name="star" size={16} color={colors.white} />
-                <Text style={styles.rateServiceBtnText}>Rate Your Service</Text>
-              </Pressable>
-            </ScrollView>
-          </SwipeBackContainer>
-        </SafeAreaView>
-      </Modal>
-    )}
-  </SwipeBackContainer>
-);
+                {canRate && (
+                  <Pressable onPress={() => openRating(detail)} style={styles.rateServiceBtn}>
+                    <Ionicons name="star" size={16} color={colors.white} />
+                    <Text style={styles.rateServiceBtnText}>Rate Your Service</Text>
+                  </Pressable>
+                )}
+              </ScrollView>
+            </SwipeBackContainer>
+          </SafeAreaView>
+          <RazorpayCheckout
+            visible={Boolean(paymentOrder)}
+            order={paymentOrder}
+            description={detail.service}
+            prefillContact={user?.phone_e164}
+            onSuccess={handlePaymentSuccess}
+            onDismiss={(failure) => {
+              setPaymentOrder(null);
+              if (failure) Alert.alert("Payment not completed", failure);
+            }}
+          />
+        </Modal>
+      )}
+    </SwipeBackContainer>
+  );
 }
+
+const extra = StyleSheet.create({
+  reference: { fontSize: 13, color: colors.muted, fontWeight: "600" },
+  cancelBtn: {
+    marginTop: spacing.md,
+    height: 48,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelBtnText: { color: colors.primary, fontWeight: "800", fontSize: 15 },
+});
 
 const styles = StyleSheet.create({
   container: {

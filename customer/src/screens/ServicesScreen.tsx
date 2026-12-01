@@ -454,7 +454,7 @@ export function ServicesScreen() {
         >
           <View style={styles.searchSummaryBar}>
             <Text style={styles.searchSummaryText}>
-              Found {filteredServices.length} {filteredServices.length === 1 ? "service" : "services"} for "{debouncedQuery}"
+              Found {filteredServices.length} {filteredServices.length === 1 ? "service" : "services"} for &ldquo;{debouncedQuery}&rdquo;
             </Text>
             <Pressable
               onPress={() => {
@@ -471,7 +471,7 @@ export function ServicesScreen() {
             <View style={styles.emptyBox}>
               <Ionicons name="search-outline" size={40} color={colors.subtle} />
               <Text style={styles.emptyTitle}>
-                No services found for "{debouncedQuery}"
+                No services found for &ldquo;{debouncedQuery}&rdquo;
               </Text>
               <Text style={styles.emptySub}>
                 Try checking the spelling or browse these popular suggestions:

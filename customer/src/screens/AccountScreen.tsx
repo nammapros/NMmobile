@@ -15,7 +15,10 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Constants from "expo-constants";
 import { api, CLOUD_RUN_URL_1, CLOUD_RUN_URL_2 } from "../api";
+import { IS_DEV_BUILD, LEGAL, SUPPORT } from "../config";
+import { displayIndianPhoneNumber } from "../utils/phone";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
@@ -38,15 +41,53 @@ export function AccountScreen() {
   } = useApp();
 
   const [showAddressesModal, setShowAddressesModal] = useState(false);
-  const [showPaymentMethodsModal, setShowPaymentMethodsModal] = useState(false);
   const [showBackendModal, setShowBackendModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
-  const [language, setLanguage] = useState<"en" | "ta">("en");
 
   // Developer ping state
   const [pingLatency, setPingLatency] = useState<number | null>(null);
   const [testingPing, setTestingPing] = useState(false);
   const [customUrlInput, setCustomUrlInput] = useState("");
+
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      "Delete your account?",
+      "We'll permanently delete your NammaPros account and personal data. Bookings that are in progress or have pending dues must be completed first. You'll be signed out.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete account",
+          style: "destructive",
+          onPress: async () => {
+            setDeleting(true);
+            try {
+              await api.requestAccountDeletion("Requested from the customer app");
+              let days = 30;
+              try {
+                days = (await api.accountDataRequests()).deletion_days || days;
+              } catch {
+                // Use the default window in the message.
+              }
+              await signOut();
+              Alert.alert(
+                "Deletion requested",
+                `Your account deletion request has been received and will be completed within ${days} days.`
+              );
+            } catch (err: any) {
+              Alert.alert(
+                "Could not submit request",
+                `${err?.message || "Please try again."}\n\nYou can also request deletion at ${LEGAL.accountDeletionUrl}`
+              );
+            } finally {
+              setDeleting(false);
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const handleTestPing = async (url?: string) => {
     setTestingPing(true);
@@ -84,8 +125,8 @@ export function AccountScreen() {
     await handleSwitchBackend(trimmed);
   };
 
-  const displayName = user?.name || "Deepan D.";
-  const displayPhone = user?.phone_e164 || "+91 98765 43210";
+  const displayName = user ? user.name || "NammaPros customer" : "Welcome";
+  const displayPhone = user ? displayIndianPhoneNumber(user.phone_e164) : "Sign in to book and track services";
   const initials = displayName
     .split(" ")
     .map((p) => p[0])
@@ -107,7 +148,7 @@ export function AccountScreen() {
         {/* Profile Card matching Mockup */}
         <View style={styles.profileCard}>
           <View style={styles.avatarCircle}>
-            <Text style={styles.avatarInitials}>{initials || "DD"}</Text>
+            <Text style={styles.avatarInitials}>{user ? initials || "NP" : "NP"}</Text>
           </View>
           <View style={styles.profileTextWrap}>
             <Text style={styles.profileName}>{displayName}</Text>
@@ -137,37 +178,7 @@ export function AccountScreen() {
           )}
         </View>
 
-        {/* Language Selector (from ps-mobile) */}
-        <View style={styles.languageCard}>
-          <View>
-            <Text style={styles.languageTitle}>Language</Text>
-            <Text style={styles.languageHint}>English / தமிழ்</Text>
-          </View>
-          <View style={styles.languageButtons}>
-            <Pressable
-              onPress={() => setLanguage("en")}
-              style={[styles.langBtn, language === "en" && styles.langBtnActive]}
-              accessibilityRole="button"
-              accessibilityLabel="English"
-            >
-              <Text style={[styles.langBtnText, language === "en" && styles.langBtnTextActive]}>
-                EN
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setLanguage("ta")}
-              style={[styles.langBtn, language === "ta" && styles.langBtnActive]}
-              accessibilityRole="button"
-              accessibilityLabel="Tamil"
-            >
-              <Text style={[styles.langBtnText, language === "ta" && styles.langBtnTextActive]}>
-                தமிழ்
-              </Text>
-            </Pressable>
-          </View>
-        </View>
 
-        {/* Section 1: My Account */}
         <Text style={styles.groupSectionHeader}>MY ACCOUNT</Text>
         <View style={styles.menuContainer}>
           {/* 1. My Bookings */}
@@ -202,21 +213,6 @@ export function AccountScreen() {
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
           </Pressable>
 
-          {/* 3. Payment Methods */}
-          <Pressable
-            onPress={() => setShowPaymentMethodsModal(true)}
-            style={styles.menuItem}
-            accessibilityRole="button"
-            accessibilityLabel="Payment Methods"
-          >
-            <View style={styles.menuItemLeft}>
-              <View style={styles.menuIconCircle}>
-                <Ionicons name="card-outline" size={18} color={colors.primary} />
-              </View>
-              <Text style={styles.menuItemText}>Payment Methods</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-          </Pressable>
         </View>
 
         {/* Section 2: Support & Assistance */}
@@ -224,7 +220,7 @@ export function AccountScreen() {
         <View style={styles.menuContainer}>
           {/* WhatsApp Support */}
           <Pressable
-            onPress={() => Linking.openURL("https://wa.me/917676076361?text=Hi%20NammaPros%20Support")}
+            onPress={() => Linking.openURL(`https://wa.me/${SUPPORT.whatsapp}?text=${encodeURIComponent("Hi NammaPros Support")}`)}
             style={styles.menuItem}
             accessibilityRole="button"
             accessibilityLabel="WhatsApp Support"
@@ -240,7 +236,7 @@ export function AccountScreen() {
 
           {/* Call Support */}
           <Pressable
-            onPress={() => Linking.openURL("tel:+917676076361")}
+            onPress={() => Linking.openURL(`tel:${SUPPORT.phone}`)}
             style={styles.menuItem}
             accessibilityRole="button"
             accessibilityLabel="Call Support"
@@ -249,7 +245,7 @@ export function AccountScreen() {
               <View style={styles.menuIconCircle}>
                 <Ionicons name="call-outline" size={18} color={colors.primary} />
               </View>
-              <Text style={styles.menuItemText}>Call Support (+91 76760 76361)</Text>
+              <Text style={styles.menuItemText}>Call Support ({displayIndianPhoneNumber(SUPPORT.phone)})</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
           </Pressable>
@@ -292,7 +288,7 @@ export function AccountScreen() {
 
           {/* Privacy Policy */}
           <Pressable
-            onPress={() => Alert.alert("Privacy Policy", "NammaPros respects your privacy. We never sell your personal information or phone number to third parties. All booking information is encrypted.")}
+            onPress={() => Linking.openURL(LEGAL.privacyPolicyUrl)}
             style={styles.menuItem}
             accessibilityRole="button"
             accessibilityLabel="Privacy Policy"
@@ -308,7 +304,7 @@ export function AccountScreen() {
 
           {/* Terms & Conditions */}
           <Pressable
-            onPress={() => Alert.alert("Terms & Conditions", "All home services booked on NammaPros include verified technicians, upfront transparent pricing, and our 30-Day Free Rework Guarantee.")}
+            onPress={() => Linking.openURL(LEGAL.termsUrl)}
             style={styles.menuItem}
             accessibilityRole="button"
             accessibilityLabel="Terms and Conditions"
@@ -324,7 +320,7 @@ export function AccountScreen() {
 
           {/* Cancellation & Refund */}
           <Pressable
-            onPress={() => Alert.alert("Cancellation & Refund Policy", "Free cancellation up to 2 hours prior to scheduled visit. 100% instant refund on prepaid bookings upon cancellation.")}
+            onPress={() => Linking.openURL(LEGAL.cancellationPolicyUrl)}
             style={styles.menuItem}
             accessibilityRole="button"
             accessibilityLabel="Cancellation and Refund Policy"
@@ -338,7 +334,8 @@ export function AccountScreen() {
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
           </Pressable>
 
-          {/* Backend & API Settings */}
+          {/* Backend & API Settings (developer builds only) */}
+          {IS_DEV_BUILD && (
           <Pressable
             onPress={() => setShowBackendModal(true)}
             style={styles.menuItem}
@@ -353,7 +350,34 @@ export function AccountScreen() {
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
           </Pressable>
+          )}
         </View>
+
+        {Boolean(user) && (
+          <>
+            <Text style={styles.groupSectionHeader}>PRIVACY</Text>
+            <View style={styles.menuContainer}>
+              <Pressable
+                onPress={handleDeleteAccount}
+                style={styles.menuItem}
+                accessibilityRole="button"
+                accessibilityLabel="Delete account"
+              >
+                <View style={styles.menuItemLeft}>
+                  <View style={styles.menuIconCircle}>
+                    <Ionicons name="trash-outline" size={18} color={colors.primary} />
+                  </View>
+                  <Text style={styles.menuItemText}>Delete account</Text>
+                </View>
+                {deleting ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+                )}
+              </Pressable>
+            </View>
+          </>
+        )}
 
         {/* Secondary Sign Out Button matching ps-mobile */}
         {Boolean(user) && (
@@ -375,7 +399,7 @@ export function AccountScreen() {
         {/* Brand Version */}
         <View style={styles.versionFooter}>
           <Text style={styles.versionBrand}>namma pros.</Text>
-          <Text style={styles.versionText}>Version 2.0 • Live Cloud Run Connected</Text>
+          <Text style={styles.versionText}>Version {Constants.expoConfig?.version ?? ""}</Text>
         </View>
       </ScrollView>
 
@@ -405,6 +429,11 @@ export function AccountScreen() {
                 <View style={{ width: 36 }} />
               </View>
               <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
+                {savedAddresses.length === 0 && (
+                  <Text style={styles.savedAddrLine}>
+                    {user ? "No saved addresses yet. Add one at checkout." : "Sign in to see your saved addresses."}
+                  </Text>
+                )}
                 {savedAddresses.map((addr) => (
                   <View key={addr.id} style={styles.savedAddrCard}>
                     <View style={styles.savedAddrHeader}>
@@ -421,65 +450,9 @@ export function AccountScreen() {
       )}
 
       {/* ========================================================
-          MODAL: PAYMENT METHODS
-          ======================================================== */}
-      {showPaymentMethodsModal && (
-        <Modal
-          visible={showPaymentMethodsModal}
-          animationType="slide"
-          transparent={false}
-          statusBarTranslucent={false}
-          onRequestClose={() => setShowPaymentMethodsModal(false)}
-        >
-          <SafeAreaView style={styles.modalSafeArea} edges={["top", "bottom", "left", "right"]}>
-            <SwipeBackContainer onBack={() => setShowPaymentMethodsModal(false)} style={{ flex: 1 }}>
-              <View style={styles.modalHeader}>
-                <Pressable
-                  onPress={() => setShowPaymentMethodsModal(false)}
-                  style={styles.modalBackBtn}
-                  accessibilityRole="button"
-                  accessibilityLabel="Back"
-                >
-                  <Ionicons name="arrow-back" size={24} color={colors.ink} />
-                </Pressable>
-                <Text style={styles.modalTitle}>Payment Methods</Text>
-                <View style={{ width: 36 }} />
-              </View>
-              <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
-                <View style={styles.paymentMethodCard}>
-                  <Ionicons name="flash" size={22} color={colors.primary} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.paymentMethodTitle}>UPI (Instant Pay)</Text>
-                    <Text style={styles.paymentMethodSub}>Google Pay, PhonePe, Paytm</Text>
-                  </View>
-                  <Ionicons name="checkmark-circle" size={20} color={colors.success} />
-                </View>
-
-                <View style={styles.paymentMethodCard}>
-                  <Ionicons name="card" size={22} color={colors.primary} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.paymentMethodTitle}>Debit / Credit Card</Text>
-                    <Text style={styles.paymentMethodSub}>Visa, MasterCard, RuPay</Text>
-                  </View>
-                </View>
-
-                <View style={styles.paymentMethodCard}>
-                  <Ionicons name="cash" size={22} color={colors.primary} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.paymentMethodTitle}>Pay After Service</Text>
-                    <Text style={styles.paymentMethodSub}>Pay technician via UPI QR code</Text>
-                  </View>
-                </View>
-              </ScrollView>
-            </SwipeBackContainer>
-          </SafeAreaView>
-        </Modal>
-      )}
-
-      {/* ========================================================
           MODAL: BACKEND API SETTINGS
           ======================================================== */}
-      {showBackendModal && (
+      {IS_DEV_BUILD && showBackendModal && (
         <Modal
           visible={showBackendModal}
           animationType="slide"

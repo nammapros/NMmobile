@@ -217,8 +217,12 @@ export interface Booking {
   events?: BookingEvent[];
   can_cancel?: boolean;
   can_reschedule?: boolean;
+  can_review?: boolean;
   version?: number;
   created_at?: string;
+  payment_expires_at?: string | null;
+  payment_attempt_unresolved?: boolean;
+  items?: { service: string; package: string; package_id: string; quantity: number }[];
 }
 
 export interface PublicOffer {

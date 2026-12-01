@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
   api,
   clearSession,
@@ -6,11 +6,12 @@ import {
   getCurrentProfile,
   getCurrentTokens,
   initApiConfig,
+  onSessionExpired,
   saveSession,
   setApiBaseUrl,
   type Tokens,
 } from "../api";
-import type { Address, Booking, CartItem, CatalogResponse, Package, PublicOffer, Service, UserProfile } from "../types";
+import type { Address, Booking, CartItem, CatalogResponse, Package, Service, UserProfile } from "../types";
 
 export type TabName = "home" | "services" | "bookings" | "account";
 
@@ -67,6 +68,11 @@ interface AppContextType {
   selectedAddressId: string;
   setSelectedAddressId: (id: string) => void;
   addSavedAddress: (addr: Address) => void;
+  refreshAddresses: () => Promise<void>;
+
+  // Bumped whenever bookings change (new booking, cancel) so lists reload.
+  bookingsVersion: number;
+  notifyBookingsChanged: () => void;
 
   // User Auth
   user: UserProfile | null;
@@ -84,6 +90,9 @@ interface AppContextType {
   searchQuery: string;
   setSearchQuery: (query: string) => void;
 }
+
+/** Same per-line cap as the website cart. */
+export const MAX_ITEM_QUANTITY = 10;
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
@@ -108,42 +117,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [ratingBooking, setRatingBooking] = useState<Booking | null>(null);
   const [activeTrackingBooking, setActiveTrackingBooking] = useState<Booking | null>(null);
 
-  const [savedAddresses, setSavedAddresses] = useState<Address[]>([
-    {
-      id: "addr-home",
-      label: "Home",
-      contact_name: "Deepan D.",
-      contact_phone: "+91 98765 43210",
-      house_flat: "No. 12",
-      street: "3rd Street",
-      locality: "Anna Nagar",
-      city: "Chennai",
-      state: "Tamil Nadu",
-      postal_code: "600040",
-      line_1: "No. 12, 3rd Street, Anna Nagar, Chennai - 600040",
-      is_default: true,
-    },
-    {
-      id: "addr-office",
-      label: "Office",
-      contact_name: "Deepan D.",
-      contact_phone: "+91 98765 43210",
-      house_flat: "A-203",
-      street: "IT Park Road",
-      locality: "Guindy",
-      city: "Chennai",
-      state: "Tamil Nadu",
-      postal_code: "600032",
-      line_1: "A-203, IT Park Road, Guindy, Chennai - 600032",
-      is_default: false,
-    },
-  ]);
-  const [selectedAddressId, setSelectedAddressId] = useState("addr-home");
+  // Addresses always come from the backend for the signed-in user; never placeholders.
+  const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState("");
+  const [bookingsVersion, setBookingsVersion] = useState(0);
+  const notifyBookingsChanged = useCallback(() => setBookingsVersion((v) => v + 1), []);
 
   const addSavedAddress = (addr: Address) => {
-    setSavedAddresses((prev) => [addr, ...prev]);
+    setSavedAddresses((prev) => [addr, ...prev.filter((a) => a.id !== addr.id)]);
     setSelectedAddressId(addr.id);
   };
+
+  const refreshAddresses = useCallback(async () => {
+    if (!getCurrentTokens()) {
+      setSavedAddresses([]);
+      setSelectedAddressId("");
+      return;
+    }
+    try {
+      const { addresses } = await api.addresses();
+      setSavedAddresses(addresses);
+      setSelectedAddressId((current) =>
+        addresses.some((a) => a.id === current)
+          ? current
+          : (addresses.find((a) => a.is_default) ?? addresses[0])?.id ?? ""
+      );
+    } catch {
+      // Keep whatever we had; checkout shows its own error if addresses can't load.
+    }
+  }, []);
 
   const [user, setUser] = useState<UserProfile | null>(null);
   const [tokens, setTokens] = useState<Tokens | null>(null);
@@ -175,9 +177,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setUser(getCurrentProfile());
       setTokens(getCurrentTokens());
       refreshCatalog();
+      refreshAddresses();
+    });
+    const unsubscribe = onSessionExpired(() => {
+      setUser(null);
+      setTokens(null);
+      setSavedAddresses([]);
+      setSelectedAddressId("");
     });
     return () => {
       mounted = false;
+      unsubscribe();
     };
   }, []);
 
@@ -188,7 +198,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       if (existingIdx >= 0) {
         const next = [...prev];
-        next[existingIdx].quantity += quantity;
+        next[existingIdx] = {
+          ...next[existingIdx],
+          quantity: Math.min(MAX_ITEM_QUANTITY, next[existingIdx].quantity + quantity),
+        };
         return next;
       }
       return [...prev, { id: `${service.id}-${pkg.id}`, service, pkg, quantity }];
@@ -200,7 +213,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return prev
         .map((item) => {
           if (item.service.id === serviceId && item.pkg.id === pkgId) {
-            const nextQty = item.quantity + delta;
+            const nextQty = Math.min(MAX_ITEM_QUANTITY, item.quantity + delta);
             return nextQty > 0 ? { ...item, quantity: nextQty } : null;
           }
           return item;
@@ -223,7 +236,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const cartTotalPaise = cartItems.reduce((acc, item) => {
     const unitPaise =
-      item.pkg.price_paise ?? item.service.starting_price_paise ?? 49900;
+      item.pkg.price_paise ?? item.service.starting_price_paise ?? 0;
     return acc + unitPaise * item.quantity;
   }, 0);
 
@@ -232,12 +245,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setUser(profile);
     setTokens(newTokens);
     setIsAuthOpen(false);
+    await refreshAddresses();
+    notifyBookingsChanged();
   };
 
   const signOut = async () => {
+    await api.logout().catch(() => undefined);
     await clearSession();
     setUser(null);
     setTokens(null);
+    setSavedAddresses([]);
+    setSelectedAddressId("");
+    notifyBookingsChanged();
   };
 
   const changeApiUrl = async (newUrl: string) => {
@@ -288,6 +307,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         selectedAddressId,
         setSelectedAddressId,
         addSavedAddress,
+        refreshAddresses,
+        bookingsVersion,
+        notifyBookingsChanged,
         user,
         tokens,
         signIn,

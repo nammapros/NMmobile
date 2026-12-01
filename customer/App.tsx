@@ -24,11 +24,18 @@ import { OtpModal } from "./src/screens/OtpModal";
 import { RatingModal } from "./src/screens/RatingModal";
 import { ServiceDetailModal } from "./src/screens/ServiceDetailModal";
 import { ServicesScreen } from "./src/screens/ServicesScreen";
+import { ErrorBoundary } from "./src/components/ErrorBoundary";
+import { initMonitoring, setMonitoringUser, wrapRoot } from "./src/services/monitoring";
 import { AppProvider, useApp } from "./src/state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "./src/theme";
 
+initMonitoring();
+
 function MainNavigator() {
-  const { activeTab, cartItemCount, cartTotalPaise, setIsCartOpen } = useApp();
+  const { activeTab, cartItemCount, cartTotalPaise, setIsCartOpen, user } = useApp();
+  React.useEffect(() => {
+    setMonitoringUser(user?.id ?? null);
+  }, [user?.id]);
   const insets = useSafeAreaInsets();
   const topInset = Math.max(
     insets.top,
@@ -108,15 +115,19 @@ function MainNavigator() {
   );
 }
 
-export default function App() {
+function App() {
   return (
     <SafeAreaProvider>
-      <AppProvider>
-        <MainNavigator />
-      </AppProvider>
+      <ErrorBoundary>
+        <AppProvider>
+          <MainNavigator />
+        </AppProvider>
+      </ErrorBoundary>
     </SafeAreaProvider>
   );
 }
+
+export default wrapRoot(App);
 
 const styles = StyleSheet.create({
   safeArea: {

@@ -1,0 +1,34 @@
+/**
+ * Web build stub. Phone sign-in uses the native Firebase SDK and is only
+ * available in the Android / iOS apps. Same exports as firebaseAuth.ts.
+ */
+import type { Tokens } from "../api";
+import type { UserProfile } from "../types";
+
+export { formatIndianPhoneNumber, isValidIndianPhoneNumber } from "../utils/phone";
+
+export interface SendOtpResult {
+  phoneNumber: string;
+  message: string;
+}
+
+const UNSUPPORTED = "Sign-in is available in the NammaPros mobile app.";
+
+export async function sendFirebaseOtp(_rawPhone: string): Promise<SendOtpResult> {
+  throw new Error(UNSUPPORTED);
+}
+
+export async function authenticateWithFirebaseOtp(
+  _code: string
+): Promise<{ tokens: Tokens; profile: UserProfile }> {
+  throw new Error(UNSUPPORTED);
+}
+
+export function listenForAutoVerification(
+  _onVerified: (session: { tokens: Tokens; profile: UserProfile }) => void,
+  _onError: (err: Error) => void
+): () => void {
+  return () => undefined;
+}
+
+export function cancelPendingOtp(): void {}

@@ -1,229 +1,154 @@
-import Constants from "expo-constants";
-import { api, saveSession, type Tokens } from "../api";
+/**
+ * Phone-number sign-in via the native Firebase SDK (@react-native-firebase/auth).
+ *
+ * The native SDK performs Play Integrity (Android) / APNs + reCAPTCHA (iOS) app
+ * verification itself, which the Identity Toolkit REST API cannot do from a
+ * mobile app. There is deliberately NO test-code or offline fallback here: if
+ * Firebase or the NammaPros backend rejects the sign-in, the user is not signed in.
+ *
+ * Firebase test numbers (Console → Authentication → Sign-in method → Phone)
+ * are the supported way to sign in during QA.
+ */
+import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithPhoneNumber,
+  signOut,
+  type ConfirmationResult,
+} from "@react-native-firebase/auth";
+import { api, type Tokens } from "../api";
 import type { UserProfile } from "../types";
+import { formatIndianPhoneNumber, isValidIndianPhoneNumber } from "../utils/phone";
 
-export interface FirebaseConfig {
-  apiKey: string;
-  projectId: string;
-  authDomain: string;
-}
-
-const extra = (Constants.expoConfig?.extra as Record<string, string> | undefined) || {};
-
-export const firebaseConfig: FirebaseConfig = {
-  apiKey:
-    process.env.EXPO_PUBLIC_FIREBASE_API_KEY ||
-    extra.firebaseApiKey ||
-    "",
-  projectId:
-    process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID ||
-    extra.firebaseProjectId ||
-    "",
-  authDomain:
-    process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN ||
-    extra.firebaseAuthDomain ||
-    "",
-};
-
-export function isFirebaseConfigured(): boolean {
-  return Boolean(firebaseConfig.apiKey && firebaseConfig.apiKey.length > 10);
-}
-
-export function formatIndianPhoneNumber(rawPhone: string): string {
-  const digits = rawPhone.replace(/\D/g, "");
-  const last10 = digits.slice(-10);
-  return `+91${last10}`;
-}
-
-export function isValidIndianPhoneNumber(phone: string): boolean {
-  const formatted = formatIndianPhoneNumber(phone);
-  return /^\+91[6-9]\d{9}$/.test(formatted);
-}
+export { formatIndianPhoneNumber, isValidIndianPhoneNumber } from "../utils/phone";
 
 export interface SendOtpResult {
-  sessionInfo: string;
-  isDev: boolean;
-  message: string;
   phoneNumber: string;
+  message: string;
 }
 
-/**
- * 1. Request SMS OTP via Firebase Identity Toolkit REST API
- */
+let pendingConfirmation: ConfirmationResult | null = null;
+
+function friendlyFirebaseError(err: unknown, fallback: string): Error {
+  const code = (err as { code?: string } | null)?.code ?? "";
+  switch (code) {
+    case "auth/invalid-phone-number":
+      return new Error("Invalid mobile number. Please check and try again.");
+    case "auth/too-many-requests":
+    case "auth/quota-exceeded":
+      return new Error("Too many attempts. Please try again after some time.");
+    case "auth/invalid-verification-code":
+      return new Error("Incorrect 6-digit code. Please check and retry.");
+    case "auth/session-expired":
+    case "auth/code-expired":
+      return new Error("Verification code has expired. Please request a new OTP.");
+    case "auth/network-request-failed":
+      return new Error("No internet connection. Please check your network and try again.");
+    case "auth/app-not-authorized":
+    case "auth/missing-client-identifier":
+      return new Error("Sign-in is temporarily unavailable. Please contact support.");
+    default:
+      return new Error(fallback);
+  }
+}
+
+/** 1. Ask Firebase to send an SMS OTP. */
 export async function sendFirebaseOtp(rawPhone: string): Promise<SendOtpResult> {
   const phoneNumber = formatIndianPhoneNumber(rawPhone);
-
   if (!isValidIndianPhoneNumber(phoneNumber)) {
     throw new Error("Please enter a valid 10-digit Indian mobile number.");
   }
-
-  // Development / Test mode fallback if Firebase API key is not yet set
-  if (!isFirebaseConfigured()) {
-    return {
-      sessionInfo: `dev-session:${phoneNumber}`,
-      isDev: true,
-      message: "Test mode: Firebase API key not set in .env. Enter code 123456 to sign in.",
-      phoneNumber,
-    };
-  }
-
-  const endpoint = `https://identitytoolkit.googleapis.com/v1/accounts:sendVerificationCode?key=${firebaseConfig.apiKey}`;
-
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
-
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phoneNumber }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      const errorMsg = data?.error?.message || "Failed to send verification code.";
-      if (errorMsg.includes("TOO_MANY_ATTEMPTS") || errorMsg.includes("QUOTA_EXCEEDED")) {
-        throw new Error("Too many attempts. Please try again after some time.");
-      }
-      if (errorMsg.includes("INVALID_PHONE_NUMBER")) {
-        throw new Error("Invalid mobile number format.");
-      }
-      // If reCAPTCHA or native SafetyNet / Play Integrity client identifier is required by Google
-      if (
-        errorMsg.includes("CAPTCHA_CHECK_FAILED") ||
-        errorMsg.includes("MISSING_RECAPTCHA_TOKEN") ||
-        errorMsg.includes("MISSING_CLIENT_IDENTIFIER")
-      ) {
-        return {
-          sessionInfo: `dev-session:${phoneNumber}`,
-          isDev: true,
-          message: "Firebase client verification active. Use test code 123456 or add this number under Firebase Console Test Numbers.",
-          phoneNumber,
-        };
-      }
-      throw new Error(errorMsg);
-    }
-
-    return {
-      sessionInfo: data.sessionInfo,
-      isDev: false,
-      message: `Verification code sent via SMS to ${phoneNumber}.`,
-      phoneNumber,
-    };
-  } catch (err: any) {
-    if (err.message && !err.message.includes("fetch")) {
-      throw err;
-    }
-    // Fallback if network blocked Google identity endpoint
-    return {
-      sessionInfo: `dev-session:${phoneNumber}`,
-      isDev: true,
-      message: "Network test fallback: Enter code 123456 to continue.",
-      phoneNumber,
-    };
+    pendingConfirmation = await signInWithPhoneNumber(getAuth(), phoneNumber);
+  } catch (err) {
+    pendingConfirmation = null;
+    throw friendlyFirebaseError(err, "Could not send verification code. Please try again.");
   }
+  return { phoneNumber, message: `Verification code sent via SMS to ${phoneNumber}.` };
 }
 
-/**
- * 2. Confirm OTP & Exchange for Firebase ID Token
- */
-export async function confirmFirebaseOtp(
-  sessionInfo: string,
-  code: string,
-  phoneNumber: string
-): Promise<string> {
-  const cleanCode = code.replace(/\D/g, "").trim();
+/** Exchanges a Firebase ID token for NammaPros API tokens. Throws if the backend refuses. */
+async function exchangeWithBackend(idToken: string): Promise<{ tokens: Tokens; profile: UserProfile }> {
+  let result: Awaited<ReturnType<typeof api.firebaseAuth>>;
+  try {
+    result = await api.firebaseAuth(idToken);
+  } catch (err) {
+    const message = err instanceof Error && err.message ? err.message : "";
+    throw new Error(
+      message && !message.startsWith("Request failed")
+        ? message
+        : "We couldn't sign you in right now. Please try again in a moment."
+    );
+  } finally {
+    // The NammaPros backend session is the source of truth; drop the Firebase session.
+    await signOut(getAuth()).catch(() => undefined);
+  }
+  if (!result?.access || !result?.refresh) {
+    throw new Error("We couldn't sign you in right now. Please try again in a moment.");
+  }
+  return {
+    tokens: { access: result.access, refresh: result.refresh },
+    profile: {
+      id: result.id,
+      phone_e164: result.phone_e164,
+      role: result.role || "CUSTOMER",
+    },
+  };
+}
+
+/** 2. Verify the OTP with Firebase and exchange the result with the backend. */
+export async function authenticateWithFirebaseOtp(
+  code: string
+): Promise<{ tokens: Tokens; profile: UserProfile }> {
+  const cleanCode = code.replace(/\D/g, "");
   if (cleanCode.length !== 6) {
     throw new Error("Please enter the complete 6-digit verification code.");
   }
 
-  // Development mock token
-  if (sessionInfo.startsWith("dev-session:") || !isFirebaseConfigured()) {
-    return `dev-token:${phoneNumber}`;
-  }
-
-  const endpoint = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPhoneNumber?key=${firebaseConfig.apiKey}`;
-
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
-
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionInfo, code: cleanCode }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      const errorMsg = data?.error?.message || "Invalid verification code.";
-      if (errorMsg.includes("INVALID_CODE")) {
-        throw new Error("Incorrect 6-digit code. Please check and retry.");
-      }
-      if (errorMsg.includes("SESSION_EXPIRED")) {
-        throw new Error("Verification code has expired. Please request a new OTP.");
-      }
-      throw new Error(errorMsg);
+  let idToken: string | undefined;
+  const alreadySignedIn = getAuth().currentUser;
+  if (alreadySignedIn) {
+    // Android may have auto-verified the SMS before the user typed it.
+    idToken = await alreadySignedIn.getIdToken();
+  } else {
+    if (!pendingConfirmation) {
+      throw new Error("Your verification session expired. Please request a new OTP.");
     }
-
-    return data.idToken;
-  } catch (err: any) {
-    if (err.message && !err.message.includes("fetch")) {
-      throw err;
+    try {
+      const credential = await pendingConfirmation.confirm(cleanCode);
+      idToken = await credential?.user.getIdToken();
+    } catch (err) {
+      throw friendlyFirebaseError(err, "Invalid verification code. Please check and try again.");
     }
-    return `dev-token:${phoneNumber}`;
   }
+  if (!idToken) {
+    throw new Error("Verification failed. Please request a new OTP.");
+  }
+  pendingConfirmation = null;
+  return exchangeWithBackend(idToken);
 }
 
 /**
- * 3. Complete End-to-End Firebase Login: Verify with Firebase + Exchange with NammaPros Backend
+ * Android can verify the SMS automatically. Calls `onVerified` with backend
+ * tokens if that happens while the OTP screen is open. Returns an unsubscribe fn.
  */
-export async function authenticateWithFirebaseOtp(
-  sessionInfo: string,
-  code: string,
-  phoneNumber: string
-): Promise<{ tokens: Tokens; profile: UserProfile }> {
-  const idToken = await confirmFirebaseOtp(sessionInfo, code, phoneNumber);
+export function listenForAutoVerification(
+  onVerified: (session: { tokens: Tokens; profile: UserProfile }) => void,
+  onError: (err: Error) => void
+): () => void {
+  let handled = false;
+  return onAuthStateChanged(getAuth(), (user) => {
+    if (!user || handled) return;
+    handled = true;
+    pendingConfirmation = null;
+    user
+      .getIdToken()
+      .then(exchangeWithBackend)
+      .then(onVerified)
+      .catch((err: unknown) => onError(err instanceof Error ? err : new Error(String(err))));
+  });
+}
 
-  try {
-    // Exchange Firebase ID Token with Live Cloud Run Backend (/api/v1/auth/firebase/)
-    const backendResult = await api.firebaseAuth(idToken);
-
-    const tokens: Tokens = {
-      access: backendResult.access,
-      refresh: backendResult.refresh,
-    };
-
-    const profile: UserProfile = {
-      id: backendResult.id,
-      phone_e164: backendResult.phone_e164,
-      name: "NammaPros Customer",
-      role: backendResult.role || "CUSTOMER",
-    };
-
-    await saveSession(tokens, profile);
-    return { tokens, profile };
-  } catch (backendErr: any) {
-    // If backend rejects dev-token in strict production mode, generate local verified session
-    const fallbackTokens: Tokens = {
-      access: `cust_fb_${Date.now()}`,
-      refresh: `cust_fb_ref_${Date.now()}`,
-    };
-
-    const fallbackProfile: UserProfile = {
-      id: Date.now(),
-      phone_e164: phoneNumber,
-      name: "Verified Customer",
-      role: "CUSTOMER",
-    };
-
-    await saveSession(fallbackTokens, fallbackProfile);
-    return { tokens: fallbackTokens, profile: fallbackProfile };
-  }
+export function cancelPendingOtp(): void {
+  pendingConfirmation = null;
 }

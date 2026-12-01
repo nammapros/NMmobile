@@ -14,6 +14,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
+import { SUPPORT } from "../config";
+import { displayIndianPhoneNumber } from "../utils/phone";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
 
@@ -24,7 +26,7 @@ const FAQS = [
   },
   {
     q: "What payment options are accepted?",
-    a: "We support UPI (Google Pay, PhonePe, Paytm, BHIM), Net Banking, and Pay after service via UPI QR code.",
+    a: "Depending on the service, you pay online at booking (UPI, cards, net banking via Razorpay), pay an advance online, or pay after the service. The checkout shows which applies before you confirm.",
   },
   {
     q: "Are NammaPros technicians background verified?",
@@ -32,7 +34,7 @@ const FAQS = [
   },
   {
     q: "Can I reschedule or cancel my booking?",
-    a: "Yes, you can reschedule or cancel anytime up to 2 hours before the scheduled slot with zero cancellation fees.",
+    a: "You can cancel eligible bookings from My Bookings before the service cut-off shown on the booking. For anything else, contact support.",
   },
 ];
 
@@ -43,15 +45,17 @@ export function HelpSupportModal() {
   if (!isHelpModalOpen) return null;
 
   const handleCall = () => {
-    Linking.openURL("tel:+918000000000").catch(() => {
-      Alert.alert("Call Support", "Reach our Chennai support desk at +91 800 000 0000");
+    Linking.openURL(`tel:${SUPPORT.phone}`).catch(() => {
+      Alert.alert("Call Support", `Reach our support desk at ${displayIndianPhoneNumber(SUPPORT.phone)}`);
     });
   };
 
   const handleChat = () => {
-    Alert.alert(
-      "Live Support Chat",
-      "Support agent connected: 'Hello! How can we assist you with your booking today?'"
+    const text = encodeURIComponent("Hi NammaPros Support");
+    Linking.openURL(`whatsapp://send?phone=${SUPPORT.whatsapp}&text=${text}`).catch(() =>
+      Linking.openURL(`https://wa.me/${SUPPORT.whatsapp}?text=${text}`).catch(() =>
+        Alert.alert("WhatsApp Support", `Message us on WhatsApp at ${displayIndianPhoneNumber(SUPPORT.phone)}`)
+      )
     );
   };
 
@@ -93,7 +97,7 @@ export function HelpSupportModal() {
                 <Ionicons name="chatbubble-ellipses" size={20} color={colors.primary} />
               </View>
               <View style={styles.actionTextWrap}>
-                <Text style={styles.actionTitle}>Chat with Us</Text>
+                <Text style={styles.actionTitle}>Chat on WhatsApp</Text>
                 <Text style={styles.actionSub}>Get quick help on your booking</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />

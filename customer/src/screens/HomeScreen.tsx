@@ -23,6 +23,8 @@ import {
   getServiceListImage,
 } from "../assets";
 import { formatInr } from "../components/ServiceCard";
+import { bookingStatusLabel, isClosedBooking } from "../utils/bookingStatus";
+import { formatSlotDayLong, formatSlotTime } from "../utils/checkout";
 import { useApp } from "../state/AppContext";
 import { colors, radii, radius, spacing } from "../theme";
 import type { Service } from "../types";
@@ -255,8 +257,8 @@ export function HomeScreen() {
 
   const activeAddressLine =
     savedAddresses && savedAddresses.length > 0
-      ? savedAddresses[0].line_1 || savedAddresses[0].locality || savedAddresses[0].label || `${selectedCity} • Anna Nagar`
-      : `${selectedCity} • Anna Nagar`;
+      ? savedAddresses[0].line_1 || savedAddresses[0].locality || savedAddresses[0].label || selectedCity
+      : selectedCity;
 
   const handleQuickSearch = (query: string) => {
     setSearchQuery(query);
@@ -293,7 +295,7 @@ export function HomeScreen() {
       await Share.share({
         title: "NammaPros - Home Services at Your Doorstep",
         message:
-          "Book trusted electricians, plumbers, AC repair, water tank cleaning, and appliances with NammaPros! Get ₹100 cashback using my link: https://nammapros.com",
+          "Book trusted electricians, plumbers, AC repair, water tank cleaning, and appliances with NammaPros: https://nammapros.com",
       });
     } catch {}
   };
@@ -445,31 +447,35 @@ export function HomeScreen() {
       {/* ========================================================
           ACTIVE BOOKING BANNER (If technician on the way)
           ======================================================== */}
-      {Boolean(activeTrackingBooking) && (
+      {Boolean(activeTrackingBooking) && activeTrackingBooking && !isClosedBooking(activeTrackingBooking.status) && (
         <Pressable
           onPress={() => setActiveTab("bookings")}
           style={styles.activeBookingCard}
           accessibilityRole="button"
-          accessibilityLabel="Track live booking"
+          accessibilityLabel="View booking"
         >
           <View style={styles.activeBookingTop}>
             <View style={styles.activeBookingBadge}>
               <View style={styles.livePulseDot} />
-              <Text style={styles.activeBookingBadgeText}>LIVE TRACKING</Text>
+              <Text style={styles.activeBookingBadgeText}>
+                {bookingStatusLabel(activeTrackingBooking.status).toUpperCase()}
+              </Text>
             </View>
-            <Text style={styles.activeBookingEta}>Arriving in ~15 mins</Text>
+            {Boolean(activeTrackingBooking.slot?.start_at) && (
+              <Text style={styles.activeBookingEta}>
+                {formatSlotDayLong(activeTrackingBooking.slot.start_at)}, {formatSlotTime(activeTrackingBooking.slot.start_at)}
+              </Text>
+            )}
           </View>
           <View style={styles.activeBookingMiddle}>
-            <Text style={styles.activeBookingTitle}>
-              {activeTrackingBooking?.service_name || activeTrackingBooking?.service}
-            </Text>
+            <Text style={styles.activeBookingTitle}>{activeTrackingBooking.service}</Text>
             <Text style={styles.activeBookingSub}>
-              {activeTrackingBooking?.technician?.display_name || "Ramesh K."} • On the way
+              {activeTrackingBooking.technician?.name || "Professional to be assigned"}
             </Text>
           </View>
           <View style={styles.activeBookingFooter}>
             <Ionicons name="navigate-circle" size={16} color={colors.primary} />
-            <Text style={styles.activeBookingActionText}>View Live Route &amp; Call</Text>
+            <Text style={styles.activeBookingActionText}>View booking details</Text>
             <Ionicons name="chevron-forward" size={14} color={colors.primary} />
           </View>
         </Pressable>

@@ -14,11 +14,13 @@ import {
 } from "react-native";
 import {
   authenticateWithFirebaseOtp,
+  cancelPendingOtp,
   formatIndianPhoneNumber,
-  isValidIndianPhoneNumber,
+  listenForAutoVerification,
   sendFirebaseOtp,
-  type SendOtpResult,
 } from "../services/firebaseAuth";
+import type { Tokens } from "../api";
+import type { UserProfile } from "../types";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
@@ -29,8 +31,6 @@ export function OtpModal() {
   const [step, setStep] = useState<"phone" | "otp">("phone");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [otpCode, setOtpCode] = useState("");
-  const [sessionInfo, setSessionInfo] = useState("");
-  const [isDevMode, setIsDevMode] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -41,18 +41,39 @@ export function OtpModal() {
 
   const otpInputRef = useRef<any>(null);
 
+  const completeSignIn = async (session: { tokens: Tokens; profile: UserProfile }) => {
+    await signIn(session.tokens, session.profile);
+    setIsAuthOpen(false);
+    Alert.alert(
+      "Welcome to NammaPros!",
+      `You are signed in with ${formatIndianPhoneNumber(session.profile.phone_e164)}.`
+    );
+  };
+
   useEffect(() => {
     if (!isAuthOpen) {
       // Reset state on close
       setStep("phone");
       setPhoneNumber("");
       setOtpCode("");
-      setSessionInfo("");
       setErrorMessage(null);
       setLoading(false);
+      cancelPendingOtp();
       if (timerRef.current) clearInterval(timerRef.current);
     }
   }, [isAuthOpen]);
+
+  // Android can read the SMS and verify automatically; finish sign-in if it does.
+  useEffect(() => {
+    if (!isAuthOpen || step !== "otp") return;
+    return listenForAutoVerification(
+      (session) => {
+        completeSignIn(session);
+      },
+      (err) => setErrorMessage(err.message)
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthOpen, step]);
 
   useEffect(() => {
     if (step === "otp") {
@@ -86,9 +107,7 @@ export function OtpModal() {
 
     setLoading(true);
     try {
-      const res: SendOtpResult = await sendFirebaseOtp(cleanPhone);
-      setSessionInfo(res.sessionInfo);
-      setIsDevMode(res.isDev);
+      await sendFirebaseOtp(cleanPhone);
       setStep("otp");
       setOtpCode("");
     } catch (err: any) {
@@ -109,18 +128,7 @@ export function OtpModal() {
     setLoading(true);
 
     try {
-      const formatted = formatIndianPhoneNumber(phoneNumber);
-      const { tokens, profile } = await authenticateWithFirebaseOtp(
-        sessionInfo,
-        code,
-        formatted
-      );
-      await signIn(tokens, profile);
-      setIsAuthOpen(false);
-      Alert.alert(
-        "Welcome to NammaPros! 🎉",
-        `You are successfully signed in with ${formatted}. Your bookings and addresses will be synced.`
-      );
+      await completeSignIn(await authenticateWithFirebaseOtp(code));
     } catch (err: any) {
       setErrorMessage(err.message || "Invalid verification code. Please check and try again.");
     } finally {
@@ -264,16 +272,6 @@ export function OtpModal() {
                 </Pressable>
               </View>
 
-              {/* Dev mode / Test number banner */}
-              {Boolean(isDevMode) && (
-                <View style={styles.devModeBanner}>
-                  <Ionicons name="information-circle" size={16} color={colors.primary} />
-                  <Text style={styles.devModeText}>
-                    Test Mode: Firebase API key not set. Enter code{" "}
-                    <Text style={{ fontWeight: "800" }}>123456</Text> to sign in.
-                  </Text>
-                </View>
-              )}
 
               {/* 6 Digit Cells Display */}
               <Pressable
@@ -546,21 +544,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.primary,
     textDecorationLine: "underline",
-  },
-  devModeBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: colors.primarySoft,
-    padding: spacing.sm,
-    borderRadius: radii.md,
-    marginBottom: spacing.md,
-  },
-  devModeText: {
-    flex: 1,
-    fontSize: 12,
-    color: colors.primaryDark,
-    lineHeight: 16,
   },
   otpBoxesRow: {
     flexDirection: "row",

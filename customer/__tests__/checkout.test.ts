@@ -1,0 +1,36 @@
+import { formatSlotDayLong, formatSlotTime, groupSlotsByDay, istDayKey, newIdempotencyKey } from "../src/utils/checkout";
+
+describe("checkout slot helpers (IST)", () => {
+  it("converts UTC to IST wall-clock time", () => {
+    // 04:00Z = 09:30 IST
+    expect(formatSlotTime("2026-12-05T04:00:00Z")).toBe("09:30 AM");
+    // 12:30Z = 18:00 IST
+    expect(formatSlotTime("2026-12-05T12:30:00Z")).toBe("06:00 PM");
+    // 06:30Z = 12:00 IST
+    expect(formatSlotTime("2026-12-05T06:30:00Z")).toBe("12:00 PM");
+  });
+
+  it("uses the IST calendar day, not UTC", () => {
+    // 20:00Z on Dec 4 is 01:30 on Dec 5 in IST
+    expect(istDayKey("2026-12-04T20:00:00Z")).toBe("2026-12-05");
+    expect(formatSlotDayLong("2026-12-04T20:00:00Z")).toBe("Sat, Dec 5");
+  });
+
+  it("groups slots by day in order with Today/Tomorrow labels", () => {
+    const now = new Date("2026-12-01T03:00:00Z"); // Dec 1, 08:30 IST
+    const slots = [
+      { id: "c", start_at: "2026-12-03T05:00:00Z", end_at: "2026-12-03T07:00:00Z" },
+      { id: "a", start_at: "2026-12-01T08:00:00Z", end_at: "2026-12-01T10:00:00Z" },
+      { id: "b", start_at: "2026-12-02T04:30:00Z", end_at: "2026-12-02T06:30:00Z" },
+      { id: "a2", start_at: "2026-12-01T10:00:00Z", end_at: "2026-12-01T12:00:00Z" },
+    ];
+    const days = groupSlotsByDay(slots, now);
+    expect(days.map((d) => d.label)).toEqual(["Today", "Tomorrow", "Thu"]);
+    expect(days[0].slots.map((s) => s.id)).toEqual(["a", "a2"]);
+    expect(days[2].date).toBe("03");
+  });
+
+  it("generates unique idempotency keys", () => {
+    expect(newIdempotencyKey()).not.toBe(newIdempotencyKey());
+  });
+});
