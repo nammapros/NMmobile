@@ -11,6 +11,7 @@
  */
 import type { ConfirmationResult } from "@react-native-firebase/auth";
 import { api, type Tokens } from "../api";
+import { reportError } from "./monitoring";
 import type { UserProfile } from "../types";
 import { formatIndianPhoneNumber, isValidIndianPhoneNumber } from "../utils/phone";
 
@@ -56,6 +57,17 @@ export function isPhoneSignInAvailable(): boolean {
   }
 }
 
+/** Firebase errors caused by project/app setup rather than by the user. */
+const SETUP_ERROR_CODES = new Set([
+  "auth/app-not-authorized", // signing SHA-1/SHA-256 not registered for this Android app
+  "auth/missing-client-identifier", // Play Integrity / app verification could not run
+  "auth/invalid-app-credential",
+  "auth/app-not-verified",
+  "auth/captcha-check-failed",
+  "auth/operation-not-allowed", // Phone provider disabled in Firebase Authentication
+  "auth/internal-error",
+]);
+
 function friendlyFirebaseError(err: unknown, fallback: string): Error {
   const code = (err as { code?: string } | null)?.code ?? "";
   switch (code) {
@@ -71,12 +83,14 @@ function friendlyFirebaseError(err: unknown, fallback: string): Error {
       return new Error("Verification code has expired. Please request a new OTP.");
     case "auth/network-request-failed":
       return new Error("No internet connection. Please check your network and try again.");
-    case "auth/app-not-authorized":
-    case "auth/missing-client-identifier":
-      return new Error("Sign-in is temporarily unavailable. Please contact support.");
-    default:
-      return new Error(fallback);
   }
+  // Setup problems and anything unexpected: keep the message friendly but show
+  // the Firebase code so support can tell which setting is wrong.
+  reportError(err, { where: "firebase-phone-auth", code });
+  const base = SETUP_ERROR_CODES.has(code)
+    ? "Sign-in is temporarily unavailable. Please contact support."
+    : fallback;
+  return new Error(code ? `${base} (Error: ${code})` : base);
 }
 
 /** 1. Ask Firebase to send an SMS OTP. */
