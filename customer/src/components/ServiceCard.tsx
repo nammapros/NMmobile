@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { getServiceImage, getServiceListImage } from "../assets";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ServiceImage } from "./ServiceImage";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
 import type { Package, Service } from "../types";
@@ -95,8 +95,6 @@ export const ServiceCard = React.memo(function ServiceCard({ service }: { servic
     }
   };
 
-  const listImage = getServiceListImage(service);
-
   return (
     <Pressable
       onPress={onDetails}
@@ -173,11 +171,10 @@ export const ServiceCard = React.memo(function ServiceCard({ service }: { servic
           ======================================================== */}
       <View style={styles.rightCol}>
         <View style={styles.thumbContainer}>
-          <Image
-            source={listImage}
+          <ServiceImage
+            service={service}
             style={styles.thumbImage}
             resizeMode="cover"
-            fadeDuration={0}
           />
         </View>
 
@@ -258,18 +255,15 @@ export const MostBookedCard = React.memo(function MostBookedCard({
   const pricePaise = defaultPkg.price_paise ?? service.starting_price_paise ?? 49900;
   const mrpPaise = service.starting_mrp_paise ?? Math.round(pricePaise * 1.3);
 
-  const imageSource = getServiceListImage(service);
-
   return (
     <View style={styles.mostBookedItem}>
       {/* Aspect Square Image with Overlapping Add Button */}
       <View style={styles.mostBookedImgWrapper}>
         <Pressable onPress={() => onOpen(service)} style={styles.mostBookedImgBtn}>
-          <Image
-            source={imageSource}
+          <ServiceImage
+            service={service}
             style={styles.mostBookedImg}
             resizeMode="cover"
-            fadeDuration={0}
           />
         </Pressable>
 

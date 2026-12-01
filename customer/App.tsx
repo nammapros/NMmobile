@@ -60,16 +60,16 @@ function MainNavigator() {
       >
         {/* Tab Screens: Persistent Mounting with display:none to prevent icon and service re-rendering */}
         <View style={styles.tabContent}>
-          <View style={[styles.screenWrap, activeTab !== "home" && styles.screenHidden]}>
+          <View pointerEvents={activeTab === "home" ? "auto" : "none"} style={[styles.screenWrap, activeTab !== "home" && styles.screenHidden]}>
             <HomeScreen />
           </View>
-          <View style={[styles.screenWrap, activeTab !== "services" && styles.screenHidden]}>
+          <View pointerEvents={activeTab === "services" ? "auto" : "none"} style={[styles.screenWrap, activeTab !== "services" && styles.screenHidden]}>
             <ServicesScreen />
           </View>
-          <View style={[styles.screenWrap, activeTab !== "bookings" && styles.screenHidden]}>
+          <View pointerEvents={activeTab === "bookings" ? "auto" : "none"} style={[styles.screenWrap, activeTab !== "bookings" && styles.screenHidden]}>
             <BookingsScreen />
           </View>
-          <View style={[styles.screenWrap, activeTab !== "account" && styles.screenHidden]}>
+          <View pointerEvents={activeTab === "account" ? "auto" : "none"} style={[styles.screenWrap, activeTab !== "account" && styles.screenHidden]}>
             <AccountScreen />
           </View>
         </View>

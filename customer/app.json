@@ -62,6 +62,10 @@
         "projectId": "999d1da0-2008-479c-b03e-86fd1ab62053"
       }
     },
-    "owner": "xenfirm"
+    "owner": "xenfirm",
+    "plugins": [
+      "@react-native-firebase/app",
+      "@react-native-firebase/auth"
+    ]
   }
 }

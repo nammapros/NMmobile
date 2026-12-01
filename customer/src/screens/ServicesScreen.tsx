@@ -1,11 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   Image,
   Modal,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -18,9 +17,11 @@ import {
   CategoryCardAssets,
   HomeIconAssets,
   ServiceBannerAssets,
+  getCategoryImage,
   getServiceListImage,
 } from "../assets";
 import { formatInr, ServiceCard } from "../components/ServiceCard";
+import { ServiceImage } from "../components/ServiceImage";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
@@ -33,6 +34,11 @@ export interface ServiceGroup {
   label: string;
   services: Service[];
 }
+
+type DetailRow =
+  | { kind: "tabs" }
+  | { kind: "header"; group: ServiceGroup }
+  | { kind: "service"; service: Service; groupKey: GroupKey };
 
 export function groupKeyOf(service: Service): GroupKey {
   const text = `${service.name} ${service.slug}`.toLowerCase();
@@ -90,6 +96,7 @@ function matchesCategory(s: Service, targetSlug: string): boolean {
       "dishwasher",
       "chimney",
       "water-purifier",
+      "cctv",
     ].some((c) => cat === c || slug.startsWith(c));
   }
 
@@ -200,7 +207,9 @@ const TRENDING_SEARCHES = [
 export function ServicesScreen() {
   const {
     catalog,
+    catalogError,
     loadingCatalog,
+    refreshCatalog,
     selectedCategorySlug,
     setSelectedCategorySlug,
     searchQuery,
@@ -218,7 +227,11 @@ export function ServicesScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const scrollRef = useRef<any>(null);
-  const groupPositions = useRef<Record<string, number>>({});
+  const onGroupsVisible = useRef(({ viewableItems }: { viewableItems: { item: DetailRow }[] }) => {
+    const row = viewableItems.find(({ item }) => item.kind !== "tabs")?.item;
+    if (row?.kind === "header") setActiveGroupKey(row.group.key);
+    if (row?.kind === "service") setActiveGroupKey(row.groupKey);
+  });
   const [activeGroupKey, setActiveGroupKey] = useState<string>("service");
 
   useEffect(() => {
@@ -236,9 +249,19 @@ export function ServicesScreen() {
   const services = catalog?.services ?? [];
 
   // Active Category Meta
-  const currentCategory = ALL_CATEGORIES.find(
+  const categoryFallback = ALL_CATEGORIES.find(
     (c) => c.slug === selectedCategorySlug
   );
+  const backendCategory = catalog?.categories.find((category) => category.slug === selectedCategorySlug);
+  const currentCategory = backendCategory
+    ? {
+        slug: backendCategory.slug,
+        label: backendCategory.name,
+        icon: getCategoryImage(backendCategory, "icon", categoryFallback?.icon ?? HomeIconAssets["appliance-services"]),
+        banner: getCategoryImage(backendCategory, "banner", categoryFallback?.banner ?? ServiceBannerAssets.appliances),
+        subTitle: backendCategory.short_description ?? backendCategory.description ?? categoryFallback?.subTitle ?? "",
+      }
+    : categoryFallback;
 
   // Filtered Services for the selected category
   const filteredServices = useMemo(() => {
@@ -262,18 +285,43 @@ export function ServicesScreen() {
     return list;
   }, [services, selectedCategorySlug, debouncedQuery]);
 
+  const generalCategoryService = useMemo(() => {
+    if (!selectedCategorySlug) return undefined;
+    const categoryServices = services.filter(
+      (service) => service.is_active !== false && matchesCategory(service, selectedCategorySlug)
+    );
+    return (
+      categoryServices.find(
+        (service) => groupKeyOf(service) === "service" && /\b(general|basic|standard)\b/i.test(service.name)
+      ) ??
+      categoryServices.find((service) => groupKeyOf(service) === "service") ??
+      categoryServices[0]
+    );
+  }, [services, selectedCategorySlug]);
+
+  const generalCategoryImage = getServiceListImage(
+    generalCategoryService ?? { slug: selectedCategorySlug }
+  );
+
   // Grouped Services (Service, Repair & gas refill, Installation & uninstallation)
   const groups = useMemo(() => {
     return groupServices(selectedCategorySlug, filteredServices);
   }, [selectedCategorySlug, filteredServices]);
 
-  // Reset scroll & positions on category switch
+  const detailRows = useMemo<DetailRow[]>(() => [
+    { kind: "tabs" },
+    ...groups.flatMap((group): DetailRow[] => [
+      { kind: "header", group },
+      ...group.services.map((service): DetailRow => ({ kind: "service", service, groupKey: group.key })),
+    ]),
+  ], [groups]);
+
+  // Reset the list position on category switch
   useEffect(() => {
-    groupPositions.current = {};
     if (groups.length > 0) {
       setActiveGroupKey(groups[0].key);
     }
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    scrollRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [selectedCategorySlug]);
 
   const handleSelectCategory = (catSlug: string) => {
@@ -289,34 +337,21 @@ export function ServicesScreen() {
       setSearchQuery("");
     } else if (selectedCategorySlug) {
       setSelectedCategorySlug(null);
+      setActiveTab("home");
     } else {
       setActiveTab("home");
     }
   };
 
-  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const scrollY = e.nativeEvent.contentOffset.y;
-    for (let i = groups.length - 1; i >= 0; i--) {
-      const g = groups[i];
-      const pos = groupPositions.current[g.key];
-      if (pos != null && scrollY >= pos - 80) {
-        if (activeGroupKey !== g.key) {
-          setActiveGroupKey(g.key);
-        }
-        break;
-      }
-    }
-  };
-
   const handleScrollToGroup = (key: GroupKey) => {
+    const groupIndex = detailRows.findIndex((row) => row.kind === "header" && row.group.key === key);
+    if (groupIndex < 0) return;
     setActiveGroupKey(key);
-    const targetY = groupPositions.current[key];
-    if (targetY != null && scrollRef.current) {
-      scrollRef.current.scrollTo({
-        y: Math.max(0, targetY - 54),
-        animated: true,
-      });
-    }
+    scrollRef.current?.scrollToIndex({
+      index: groupIndex,
+      viewOffset: 54,
+      animated: true,
+    });
   };
 
   return (
@@ -447,12 +482,17 @@ export function ServicesScreen() {
         /* ========================================================
            MODE SEARCH RESULTS: Flat matching results with spacing
            ======================================================== */
-        <ScrollView
+        <FlatList
           showsVerticalScrollIndicator={false}
           style={styles.content}
           contentContainerStyle={styles.serviceListContent}
-        >
-          <View style={styles.searchSummaryBar}>
+          data={filteredServices}
+          keyExtractor={(service) => String(service.id)}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={5}
+          renderItem={({ item }) => <ServiceCard service={item} />}
+          ListHeaderComponent={<View style={styles.searchSummaryBar}>
             <Text style={styles.searchSummaryText}>
               Found {filteredServices.length} {filteredServices.length === 1 ? "service" : "services"} for &ldquo;{debouncedQuery}&rdquo;
             </Text>
@@ -465,9 +505,8 @@ export function ServicesScreen() {
             >
               <Text style={styles.searchClearBtnText}>Clear</Text>
             </Pressable>
-          </View>
-
-          {filteredServices.length === 0 ? (
+          </View>}
+          ListEmptyComponent={
             <View style={styles.emptyBox}>
               <Ionicons name="search-outline" size={40} color={colors.subtle} />
               <Text style={styles.emptyTitle}>
@@ -491,14 +530,8 @@ export function ServicesScreen() {
                 ))}
               </View>
             </View>
-          ) : (
-            <View style={{ paddingTop: spacing.sm }}>
-              {filteredServices.map((s) => (
-                <ServiceCard key={s.id} service={s} />
-              ))}
-            </View>
-          )}
-        </ScrollView>
+          }
+        />
       ) : !selectedCategorySlug ? (
         /* ========================================================
            MODE B: ALL CATEGORIES GRID
@@ -540,82 +573,41 @@ export function ServicesScreen() {
         /* ========================================================
            MODE C: CATEGORY DETAIL WITH 3 STICKY TABS & SCROLL-TO
            ======================================================== */
-        <ScrollView
+        <FlatList
           ref={scrollRef}
+          data={detailRows}
+          keyExtractor={(item) => item.kind === "tabs" ? "group-tabs" : item.kind === "header" ? `header-${item.group.key}` : `service-${item.service.id}`}
           stickyHeaderIndices={groups.length > 1 ? [1] : undefined}
-          onScroll={handleScroll}
-          scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
           style={styles.content}
           contentContainerStyle={styles.serviceListContent}
-        >
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={5}
+          onViewableItemsChanged={onGroupsVisible.current}
+          onScrollToIndexFailed={(info) => {
+            scrollRef.current?.scrollToOffset({
+              offset: info.averageItemLength * info.index,
+              animated: false,
+            });
+            setTimeout(() => {
+              scrollRef.current?.scrollToIndex({ index: info.index, viewOffset: 54, animated: true });
+            }, 150);
+          }}
+          ListHeaderComponent={
+            <>
           {/* Index 0: Hero Banner + Quick Category Switcher */}
           <View style={styles.categoryHeroWrapper}>
             {Boolean(currentCategory) && (
               <View style={styles.categoryHeroBanner}>
                 <Image
-                  source={currentCategory?.banner}
+                  source={ServiceBannerAssets[selectedCategorySlug ?? ""] ?? currentCategory?.banner ?? generalCategoryImage}
                   style={styles.categoryHeroImg}
                   resizeMode="cover"
                   fadeDuration={0}
                 />
-                <View style={styles.bannerOverlay}>
-                  <Text style={styles.bannerOverlayTitle}>
-                    {currentCategory?.label}
-                  </Text>
-                  <Text style={styles.bannerOverlaySub}>
-                    {currentCategory?.subTitle}
-                  </Text>
-                </View>
               </View>
             )}
-
-            {/* Quick Horizontal Main Categories Switcher */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipsScroll}
-            >
-              <Pressable
-                onPress={() => {
-                  setSelectedCategorySlug(null);
-                  setSearchQuery("");
-                  setLocalSearch("");
-                }}
-                style={[
-                  styles.chipPill,
-                  !selectedCategorySlug && styles.chipPillActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.chipPillText,
-                    !selectedCategorySlug && styles.chipPillTextActive,
-                  ]}
-                >
-                  All Categories
-                </Text>
-              </Pressable>
-              {ALL_CATEGORIES.map((c) => {
-                const isSelected = selectedCategorySlug === c.slug;
-                return (
-                  <Pressable
-                    key={c.slug}
-                    onPress={() => handleSelectCategory(c.slug)}
-                    style={[styles.chipPill, isSelected && styles.chipPillActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.chipPillText,
-                        isSelected && styles.chipPillTextActive,
-                      ]}
-                    >
-                      {c.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
 
             {/* What service do you need? sub-tiles row (from ps-mobile) */}
             {groups.length > 1 && (
@@ -624,9 +616,7 @@ export function ServicesScreen() {
                 <View style={styles.needsTilesRow}>
                   {groups.map((group) => {
                     const leadService = group.services[0];
-                    const thumbImg = leadService
-                      ? getServiceListImage(leadService)
-                      : currentCategory?.icon;
+                    const tileService = group.key === "service" ? generalCategoryService ?? leadService : leadService;
                     return (
                       <Pressable
                         key={group.key}
@@ -639,12 +629,11 @@ export function ServicesScreen() {
                         accessibilityLabel={group.label}
                       >
                         <View style={styles.needsTileArt}>
-                          <Image
-                            source={thumbImg}
-                            style={styles.needsTileImg}
-                            resizeMode="cover"
-                            fadeDuration={0}
-                          />
+                          {tileService ? (
+                            <ServiceImage service={tileService} style={styles.needsTileImg} />
+                          ) : (
+                            <Image source={currentCategory?.icon} style={styles.needsTileImg} resizeMode="cover" />
+                          )}
                         </View>
                         <Text numberOfLines={2} style={styles.needsTileText}>
                           {group.label}
@@ -657,6 +646,11 @@ export function ServicesScreen() {
             )}
           </View>
 
+            </>
+          }
+          renderItem={({ item: row }) =>
+            row.kind === "tabs" ? (
+              <>
           {/* Index 1: Sticky 3 Sub-category Group Tabs (Service / Repair / Installation) */}
           {groups.length > 1 ? (
             <View style={styles.stickyTabsBar}>
@@ -710,52 +704,39 @@ export function ServicesScreen() {
             <View style={styles.emptyPlaceholder} />
           )}
 
-          {/* Index 2..N: Service Groups */}
-          {groups.length === 0 ? (
-            loadingCatalog ? (
-              <ActivityIndicator
-                size="large"
-                color={colors.primary}
-                style={{ marginVertical: 32 }}
-              />
-            ) : (
-              <View style={styles.emptyBox}>
-                <Ionicons name="search-outline" size={40} color={colors.subtle} />
-                <Text style={styles.emptyTitle}>No services available</Text>
-                <Text style={styles.emptySub}>
-                  Check out other categories or contact our support team.
-                </Text>
-              </View>
-            )
-          ) : (
-            groups.map((group) => (
-              <View
-                key={group.key}
-                onLayout={(e) => {
-                  groupPositions.current[group.key] = e.nativeEvent.layout.y;
-                }}
-                style={styles.groupSection}
-              >
-                {/* Group Section Header */}
+              </>
+            ) : row.kind === "header" ? (
+              <View style={styles.groupSection}>
                 <View style={styles.groupHeaderRow}>
-                  <Text style={styles.groupHeaderTitle}>{group.label}</Text>
+                  <Text style={styles.groupHeaderTitle}>{row.group.label}</Text>
                   <View style={styles.groupCountBadge}>
                     <Text style={styles.groupCountText}>
-                      {group.services.length} {group.services.length === 1 ? "service" : "services"}
+                      {row.group.services.length} {row.group.services.length === 1 ? "service" : "services"}
                     </Text>
                   </View>
                 </View>
-
-                {/* Services in this Group with generous spacing */}
-                <View style={styles.servicesListWrap}>
-                  {group.services.map((service) => (
-                    <ServiceCard key={service.id} service={service} />
-                  ))}
-                </View>
               </View>
-            ))
-          )}
-        </ScrollView>
+            ) : (
+              <View style={styles.serviceRow}>
+                <ServiceCard service={row.service} />
+              </View>
+            )
+          }
+          ListFooterComponent={groups.length === 0 ? (
+            loadingCatalog ? (
+              <ActivityIndicator size="large" color={colors.primary} style={{ marginVertical: 32 }} />
+            ) : (
+              <View style={styles.emptyBox}>
+                <Ionicons name="search-outline" size={40} color={colors.subtle} />
+                <Text style={styles.emptyTitle}>{catalogError ? "Could not load services" : "No services available"}</Text>
+                <Text style={styles.emptySub}>
+                  {catalogError || "Check out other categories or contact our support team."}
+                </Text>
+                {catalogError && <Pressable onPress={refreshCatalog} accessibilityRole="button"><Text style={styles.searchClearBtnText}>Try again</Text></Pressable>}
+              </View>
+            )
+          ) : undefined}
+        />
       )}
 
       {/* ========================================================
@@ -825,9 +806,7 @@ export function ServicesScreen() {
             <View style={styles.sheetGrid}>
               {groups.map((group) => {
                 const leadService = group.services[0];
-                const thumbImg = leadService
-                  ? getServiceListImage(leadService)
-                  : currentCategory?.icon;
+                const tileService = group.key === "service" ? generalCategoryService ?? leadService : leadService;
                 return (
                   <Pressable
                     key={group.key}
@@ -840,12 +819,11 @@ export function ServicesScreen() {
                       pressed && { opacity: 0.7 },
                     ]}
                   >
-                    <Image
-                      source={thumbImg}
-                      style={styles.sheetTileArt}
-                      resizeMode="cover"
-                      fadeDuration={0}
-                    />
+                    {tileService ? (
+                      <ServiceImage service={tileService} style={styles.sheetTileArt} />
+                    ) : (
+                      <Image source={currentCategory?.icon} style={styles.sheetTileArt} resizeMode="cover" />
+                    )}
                     <Text numberOfLines={2} style={styles.sheetTileText}>
                       {group.label}
                     </Text>
@@ -973,7 +951,7 @@ const styles = StyleSheet.create({
   },
   categoryHeroBanner: {
     width: "100%",
-    height: 150,
+    aspectRatio: 16 / 7,
     position: "relative",
     overflow: "hidden",
     backgroundColor: colors.primaryDark,
@@ -981,7 +959,6 @@ const styles = StyleSheet.create({
   categoryHeroImg: {
     width: "100%",
     height: "100%",
-    opacity: 0.85,
   },
   bannerOverlay: {
     position: "absolute",
@@ -1003,32 +980,6 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     marginTop: 2,
   },
-  chipsScroll: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    gap: spacing.sm,
-  },
-  chipPill: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipPillActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  chipPillText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.ink,
-  },
-  chipPillTextActive: {
-    color: colors.white,
-  },
-
   // Sticky 3 Category Group Tabs
   stickyTabsBar: {
     backgroundColor: colors.surface,
@@ -1097,7 +1048,6 @@ const styles = StyleSheet.create({
 
   // Grouped Service Sections
   groupSection: {
-    marginBottom: spacing.xl,
     paddingTop: spacing.md,
   },
   groupHeaderRow: {
@@ -1125,9 +1075,8 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#78716C",
   },
-  servicesListWrap: {
-    gap: 6,
-    paddingBottom: 8,
+  serviceRow: {
+    paddingBottom: 6,
   },
 
   emptyBox: {

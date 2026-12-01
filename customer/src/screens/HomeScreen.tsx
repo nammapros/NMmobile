@@ -1,7 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Dimensions,
   Image,
   Keyboard,
@@ -16,16 +15,15 @@ import {
 } from "react-native";
 import {
   BrandAssets,
-  CategoryCardAssets,
   HomeIconAssets,
-  ServiceBannerAssets,
   SpotlightAssets,
-  getServiceListImage,
 } from "../assets";
 import { formatInr } from "../components/ServiceCard";
+import { CategoryGrid } from "../components/CategoryGrid";
+import { ServiceImage } from "../components/ServiceImage";
+import { useApp } from "../state/AppContext";
 import { bookingStatusLabel, isClosedBooking } from "../utils/bookingStatus";
 import { formatSlotDayLong, formatSlotTime } from "../utils/checkout";
-import { useApp } from "../state/AppContext";
 import { colors, radii, radius, spacing } from "../theme";
 import type { Service } from "../types";
 
@@ -43,165 +41,6 @@ const POPULAR_SEARCHES = [
   "Deep house cleaning",
 ];
 
-const PROMO_CAROUSEL_SLIDES = [
-  {
-    id: "ac-summer",
-    title: "AC Deep Cleaning & Gas Refill",
-    subtitle: "Starts at ₹499 • Verified experts",
-    cta: "Book now",
-    categorySlug: "ac",
-    image: ServiceBannerAssets.ac,
-    badge: "RECOMMENDED",
-  },
-  {
-    id: "tank-clean",
-    title: "Water Tank 6-Stage UV Sanitizing",
-    subtitle: "Starts at ₹799 • 100% sludge removal",
-    cta: "Book now",
-    categorySlug: "water-tank-cleaning",
-    image: ServiceBannerAssets["water-tank-cleaning"],
-    badge: "POPULAR",
-  },
-  {
-    id: "appliances",
-    title: "Appliance Quick Repair & Fix",
-    subtitle: "Starts at ₹299 • Washing Machine, Fridge",
-    cta: "Book now",
-    categorySlug: "appliances",
-    image: ServiceBannerAssets.appliances,
-    badge: "SAME DAY",
-  },
-  {
-    id: "sofa-deep",
-    title: "Sofa Spa & Upholstery Care",
-    subtitle: "Starts at ₹499 • Deep stain removal",
-    cta: "Book now",
-    categorySlug: "sofa",
-    image: ServiceBannerAssets.sofa,
-    badge: "TRENDING",
-  },
-];
-
-const HOME_CATEGORIES = [
-  {
-    key: "cleaning",
-    title: "Cleaning &\nPest Control",
-    timeBadge: "55 mins",
-    icon: HomeIconAssets["deep-cleaning"],
-    slug: "cleaning",
-  },
-  {
-    key: "ac",
-    title: "AC & Appliance\nRepair",
-    timeBadge: "44 mins",
-    icon: HomeIconAssets.ac,
-    slug: "ac",
-  },
-  {
-    key: "handyman",
-    title: "Electrician,\nPlumber & Carpenter",
-    timeBadge: "29 mins",
-    icon: HomeIconAssets.handyman,
-    slug: "electrician",
-  },
-  {
-    key: "tank",
-    title: "Water Tank\nCleaning",
-    timeBadge: "30 mins",
-    icon: HomeIconAssets["water-tank-cleaning"],
-    slug: "water-tank-cleaning",
-  },
-  {
-    key: "appliances",
-    title: "Washing Machine\n& Refrigerator",
-    timeBadge: "45 mins",
-    icon: HomeIconAssets["appliance-services"],
-    slug: "appliances",
-  },
-  {
-    key: "sofa",
-    title: "Sofa Repair\n& Cleaning",
-    timeBadge: "50 mins",
-    icon: HomeIconAssets["sofa-repair"],
-    slug: "sofa",
-  },
-  {
-    key: "mosquito",
-    title: "Mosquito Net\nProtection",
-    timeBadge: "60 mins",
-    icon: HomeIconAssets["mosquito-net"],
-    slug: "mosquito-net",
-  },
-  {
-    key: "painting",
-    title: "Home Painting\n& Upgrade",
-    timeBadge: "24 hrs",
-    icon: HomeIconAssets.carpenter,
-    slug: "carpenter",
-  },
-];
-
-const NEW_AND_NOTEWORTHY = [
-  {
-    id: "full-home",
-    title: "Full Home / By Room Cleaning",
-    timeBadge: "45 mins",
-    image: CategoryCardAssets.cleaning,
-    slug: "cleaning",
-  },
-  {
-    id: "tank-sanitize",
-    title: "Water Tank Deep Sanitize",
-    timeBadge: "30 mins",
-    image: ServiceBannerAssets["water-tank-cleaning"],
-    slug: "water-tank-cleaning",
-  },
-  {
-    id: "living-bed",
-    title: "Living & Bedroom Cleaning",
-    timeBadge: "50 mins",
-    image: CategoryCardAssets.appliances,
-    slug: "cleaning",
-  },
-  {
-    id: "sofa-deep",
-    title: "Sofa Deep Cleaning & Repair",
-    timeBadge: "49 mins",
-    image: ServiceBannerAssets.sofa,
-    slug: "sofa",
-  },
-  {
-    id: "stove-repair",
-    title: "Stove Service & Repair",
-    timeBadge: "44 mins",
-    image: HomeIconAssets["kitchen-cleaning"],
-    slug: "appliances",
-  },
-  {
-    id: "wm-tuneup",
-    title: "Washing Machine Repair",
-    timeBadge: "45 mins",
-    image: HomeIconAssets["washing-machine"],
-    slug: "appliances",
-  },
-  {
-    id: "fridge-refill",
-    title: "Refrigerator Gas Refill",
-    timeBadge: "40 mins",
-    image: HomeIconAssets.refrigerator,
-    slug: "appliances",
-  },
-  {
-    id: "electrician-quick",
-    title: "Electrician On-Demand",
-    timeBadge: "29 mins",
-    image: HomeIconAssets.electrician,
-    slug: "electrician",
-  },
-];
-
-const BANNER_WIDTH = Dimensions.get("window").width - spacing.lg * 2;
-const BANNER_HEIGHT = Math.round(BANNER_WIDTH * 0.44);
 const PRODUCT_CARD_WIDTH = Math.min(Dimensions.get("window").width * 0.4, 160);
 
 export function HomeScreen() {
@@ -224,36 +63,21 @@ export function HomeScreen() {
     addToCart,
     updateQuantity,
     setIsCartOpen,
+    activeTab,
   } = useApp();
 
   const [hintIndex, setHintIndex] = useState(0);
   const [searchFocused, setSearchFocused] = useState(false);
   const [localSearch, setLocalSearch] = useState("");
-  const [activeSlide, setActiveSlide] = useState(0);
-  const bannerScrollRef = useRef<any>(null);
 
   // Rotating search placeholder hint every 2.5s (matching ps-mobile)
   useEffect(() => {
+    if (activeTab !== "home") return;
     const timer = setInterval(() => {
       setHintIndex((prev) => (prev + 1) % POPULAR_SEARCHES.length);
     }, 2500);
     return () => clearInterval(timer);
-  }, []);
-
-  // Auto-advancing banner carousel every 4s (matching ps-mobile)
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setActiveSlide((prev) => {
-        const next = (prev + 1) % PROMO_CAROUSEL_SLIDES.length;
-        bannerScrollRef.current?.scrollTo({
-          x: next * (BANNER_WIDTH + spacing.md),
-          animated: true,
-        });
-        return next;
-      });
-    }, 4000);
-    return () => clearInterval(timer);
-  }, []);
+  }, [activeTab]);
 
   const activeAddressLine =
     savedAddresses && savedAddresses.length > 0
@@ -273,13 +97,6 @@ export function HomeScreen() {
     setSearchFocused(false);
     Keyboard.dismiss();
     setActiveTab("services");
-  };
-
-  const handleWalletPress = () => {
-    Alert.alert(
-      "NammaPros Wallet",
-      "Current Wallet Balance: ₹0\n\nEarn ₹100 cashback on your next home service booking!"
-    );
   };
 
   const handleProfilePress = () => {
@@ -307,6 +124,10 @@ export function HomeScreen() {
     if (popular.length >= 4) return popular.slice(0, 8);
     return services.slice(0, 8);
   }, [services]);
+  const exploreServices = useMemo(() => {
+    const popularIds = new Set(mostBooked.map((service) => service.id));
+    return services.filter((service) => service.is_active !== false && !popularIds.has(service.id)).slice(0, 8);
+  }, [services, mostBooked]);
 
   const showSearchPanel = searchFocused || localSearch.trim().length > 0;
 
@@ -329,7 +150,8 @@ export function HomeScreen() {
           1. NAMMAPROS BURGUNDY HERO HEADER WITH PS-MOBILE TOPBAR
           ======================================================== */}
       <View style={styles.brandHeaderContainer}>
-        {/* Top Line: Location Dropdown + Wallet + Cart + Profile Buttons */}
+        <View style={styles.headerContent}>
+        {/* Top Line: Location Dropdown + Cart + Profile Buttons */}
         <View style={styles.headerTopRow}>
           <Pressable
             onPress={() => setIsLocationModalOpen(true)}
@@ -346,18 +168,8 @@ export function HomeScreen() {
             </Text>
           </Pressable>
 
-          {/* Right Action Icons: Wallet, Round Cart, Round Profile */}
+          {/* Right Action Icons: Cart and Profile */}
           <View style={styles.headerRightActions}>
-            <Pressable
-              onPress={handleWalletPress}
-              style={styles.walletPill}
-              accessibilityRole="button"
-              accessibilityLabel="Wallet Balance"
-            >
-              <Ionicons name="wallet" size={14} color={colors.primary} />
-              <Text style={styles.walletPillText}>₹0</Text>
-            </Pressable>
-
             <Pressable
               onPress={() => setIsCartOpen(true)}
               style={styles.roundHeaderBtn}
@@ -442,6 +254,12 @@ export function HomeScreen() {
             </View>
           </View>
         )}
+        </View>
+      </View>
+
+      {/* Home services: nine tiles in a three-column grid */}
+      <View style={styles.categoryGridSection}>
+        <CategoryGrid />
       </View>
 
       {/* ========================================================
@@ -482,106 +300,6 @@ export function HomeScreen() {
       )}
 
       {/* ========================================================
-          2. AUTO-SCROLLING PROMO BANNER CAROUSEL (FROM PS-MOBILE)
-          ======================================================== */}
-      <View style={styles.carouselContainer}>
-        <ScrollView
-          ref={bannerScrollRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          snapToInterval={BANNER_WIDTH + spacing.md}
-          decelerationRate="fast"
-          contentContainerStyle={styles.carouselRow}
-          onMomentumScrollEnd={(event) =>
-            setActiveSlide(
-              Math.round(event.nativeEvent.contentOffset.x / (BANNER_WIDTH + spacing.md))
-            )
-          }
-        >
-          {PROMO_CAROUSEL_SLIDES.map((slide) => (
-            <Pressable
-              key={slide.id}
-              onPress={() => handleSelectCategory(slide.categorySlug)}
-              style={({ pressed }) => [styles.bannerSlide, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel={slide.title}
-            >
-              <Image
-                source={slide.image}
-                style={StyleSheet.absoluteFill}
-                resizeMode="cover"
-                fadeDuration={0}
-              />
-              <View style={styles.bannerOverlay}>
-                <View style={styles.bannerBadgePill}>
-                  <Text style={styles.bannerBadgeText}>{slide.badge}</Text>
-                </View>
-                <Text style={styles.bannerTitle} numberOfLines={2}>
-                  {slide.title}
-                </Text>
-                <Text style={styles.bannerSub} numberOfLines={1}>
-                  {slide.subtitle}
-                </Text>
-                <View style={styles.bannerCtaPill}>
-                  <Text style={styles.bannerCtaText}>{slide.cta}</Text>
-                  <Ionicons name="arrow-forward" size={12} color={colors.heading} />
-                </View>
-              </View>
-            </Pressable>
-          ))}
-        </ScrollView>
-        {/* Carousel Indicator Dots */}
-        <View style={styles.carouselDotsRow}>
-          {PROMO_CAROUSEL_SLIDES.map((slide, idx) => (
-            <View
-              key={slide.id}
-              style={[
-                styles.carouselDot,
-                idx === activeSlide && styles.carouselDotActive,
-              ]}
-            />
-          ))}
-        </View>
-      </View>
-
-      {/* ========================================================
-          3. 4-COLUMN CATEGORY GRID (DIRECT ICONS WITHOUT BOX)
-          ======================================================== */}
-      <View style={styles.categoryGridSection}>
-        <View style={styles.categoryGrid4Col}>
-          {HOME_CATEGORIES.map((cat) => (
-            <Pressable
-              key={cat.key}
-              onPress={() => handleSelectCategory(cat.slug)}
-              style={({ pressed }) => [
-                styles.categoryCard4Col,
-                pressed && styles.categoryCard4ColPressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={cat.title.replace("\n", " ")}
-            >
-              <Image
-                source={cat.icon}
-                style={styles.categoryIconImg}
-                resizeMode="contain"
-                fadeDuration={0}
-              />
-
-              {Boolean(cat.timeBadge) && (
-                <View style={styles.timeBadgePill}>
-                  <Text style={styles.timeBadgeText}>{cat.timeBadge}</Text>
-                </View>
-              )}
-
-              <Text style={styles.categoryCardLabel} numberOfLines={2}>
-                {cat.title}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      </View>
-
-      {/* ========================================================
           4. MOST BOOKED SERVICES HORIZONTAL ROW (FROM PS-MOBILE)
           ======================================================== */}
       {mostBooked.length > 0 && (
@@ -611,11 +329,10 @@ export function HomeScreen() {
                   accessibilityLabel={service.name}
                 >
                   <View style={styles.productCardImgWrap}>
-                    <Image
-                      source={getServiceListImage(service)}
+                    <ServiceImage
+                      service={service}
                       style={styles.productCardImg}
                       resizeMode="cover"
-                      fadeDuration={0}
                     />
                   </View>
                   <Text numberOfLines={2} style={styles.productCardTitle}>
@@ -718,12 +435,12 @@ export function HomeScreen() {
           onPress={handleShareApp}
           style={({ pressed }) => [styles.referCard, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel="Refer and earn ₹100 cashback"
+          accessibilityLabel="Share NammaPros"
         >
           <View style={styles.referCopy}>
-            <Text style={styles.referTitle}>Refer and earn ₹100 cashback</Text>
+            <Text style={styles.referTitle}>Share NammaPros</Text>
             <Text style={styles.referText}>
-              Share the NammaPros app with friends &amp; family to earn wallet credits
+              Tell friends &amp; family about trusted home services near them
             </Text>
             <View style={styles.referButton}>
               <Ionicons name="share-social" size={15} color={colors.white} />
@@ -760,53 +477,44 @@ export function HomeScreen() {
                 resizeMode="cover"
                 fadeDuration={0}
               />
-              <View style={styles.spotlightOverlay}>
-                <Text style={styles.spotlightTag}>{spot.subtitle}</Text>
-                <Text style={styles.spotlightTitle}>{spot.title}</Text>
-                <View style={styles.spotlightBookBtn}>
-                  <Text style={styles.spotlightBookBtnText}>Book now</Text>
-                </View>
-              </View>
             </Pressable>
           ))}
         </ScrollView>
       </View>
 
-      {/* ========================================================
-          8. NEW AND NOTEWORTHY SECTION (MATCHING IMAGE 2)
-          ======================================================== */}
-      <View style={styles.sectionWrap}>
-        <Text style={styles.sectionHeading}>New and noteworthy</Text>
+      {exploreServices.length > 0 && <View style={styles.sectionWrap}>
+        <Text style={styles.sectionHeading}>Explore services</Text>
         <View style={styles.newNoteworthyGrid}>
-          {NEW_AND_NOTEWORTHY.map((item) => (
+          {exploreServices.map((service) => (
             <Pressable
-              key={item.id}
-              onPress={() => handleSelectCategory(item.slug)}
+              key={service.id}
+              onPress={() => setDetailService(service)}
               style={({ pressed }) => [
                 styles.noteworthyCard,
                 pressed && styles.noteworthyCardPressed,
               ]}
               accessibilityRole="button"
-              accessibilityLabel={item.title}
+              accessibilityLabel={service.name}
             >
               <View style={styles.noteworthyImageWrap}>
-                <Image
-                  source={item.image}
+                <ServiceImage
+                  service={service}
                   style={styles.noteworthyImg}
                   resizeMode="cover"
-                  fadeDuration={0}
                 />
               </View>
               <Text style={styles.noteworthyTitle} numberOfLines={2}>
-                {item.title}
+                {service.name}
               </Text>
               <View style={styles.noteworthyBadgeRow}>
-                <Text style={styles.noteworthyBadgeText}>⚡ {item.timeBadge}</Text>
+                <Text style={styles.noteworthyBadgeText}>
+                  {service.starting_price_paise != null ? `From ${formatInr(service.starting_price_paise)}` : "View details"}
+                </Text>
               </View>
             </Pressable>
           ))}
         </View>
-      </View>
+      </View>}
 
       {/* ========================================================
           9. TRUST BANNER: "You call. We fix it right."
@@ -873,11 +581,14 @@ const styles = StyleSheet.create({
   // 1. Burgundy Brand Header Container
   brandHeaderContainer: {
     backgroundColor: colors.primary,
-    paddingHorizontal: spacing.lg,
-    paddingTop: 8,
-    paddingBottom: 16,
+    overflow: "hidden",
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
+  },
+  headerContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: 8,
+    paddingBottom: spacing.md,
   },
   headerTopRow: {
     flexDirection: "row",
@@ -1115,142 +826,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  // 2. Auto-scrolling Banner Carousel (from ps-mobile)
-  carouselContainer: {
-    marginTop: spacing.lg,
-    gap: 8,
-  },
-  carouselRow: {
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
-  bannerSlide: {
-    width: BANNER_WIDTH,
-    height: BANNER_HEIGHT,
-    borderRadius: radii.xl,
-    overflow: "hidden",
-    position: "relative",
-    backgroundColor: colors.primaryDark,
-  },
-  bannerOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(0, 0, 0, 0.45)",
-    padding: spacing.lg,
-    justifyContent: "center",
-    alignItems: "flex-start",
-  },
-  bannerBadgePill: {
-    backgroundColor: "rgba(255, 255, 255, 0.25)",
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderRadius: 4,
-    marginBottom: 6,
-  },
-  bannerBadgeText: {
-    fontSize: 9.5,
-    fontWeight: "800",
-    color: colors.white,
-    letterSpacing: 0.5,
-  },
-  bannerTitle: {
-    fontSize: 17,
-    fontWeight: "900",
-    color: colors.white,
-    lineHeight: 22,
-    maxWidth: "80%",
-  },
-  bannerSub: {
-    fontSize: 12,
-    fontWeight: "500",
-    color: "rgba(255, 255, 255, 0.9)",
-    marginTop: 3,
-  },
-  bannerCtaPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: colors.white,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: radii.pill,
-    marginTop: 10,
-  },
-  bannerCtaText: {
-    fontSize: 11.5,
-    fontWeight: "800",
-    color: colors.heading,
-  },
-  carouselDotsRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 4,
-  },
-  carouselDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#DCD8D3",
-  },
-  carouselDotActive: {
-    width: 18,
-    backgroundColor: colors.primary,
-  },
-
-  // 3. 4-Column Category Grid matching Image 1
+  // 3. Home category grid
   categoryGridSection: {
     paddingHorizontal: spacing.md,
-    marginTop: spacing.xl,
+    marginTop: spacing.sm,
   },
-  categoryGrid4Col: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    rowGap: 14,
-  },
-  categoryCard4Col: {
-    width: "23.5%",
-    backgroundColor: "transparent",
-    paddingVertical: 4,
-    paddingHorizontal: 2,
-    alignItems: "center",
-    borderWidth: 0,
-  },
-  categoryCard4ColPressed: {
-    opacity: 0.65,
-    transform: [{ scale: 0.95 }],
-  },
-  categoryIconImg: {
-    width: 56,
-    height: 56,
-    aspectRatio: 1,
-  },
-  timeBadgePill: {
-    backgroundColor: "#ECFDF5",
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: 4,
-    marginTop: 3,
-  },
-  timeBadgeText: {
-    fontSize: 9.5,
-    fontWeight: "800",
-    color: "#059669",
-  },
-  categoryCardLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.ink,
-    textAlign: "center",
-    marginTop: 4,
-    lineHeight: 14,
-  },
-
   // 4. Most Booked Horizontal Scroll Section (from ps-mobile)
   sectionWrap: {
     marginTop: spacing.xl,

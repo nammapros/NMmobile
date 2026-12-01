@@ -2,7 +2,6 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Modal,
   Platform,
   Pressable,
@@ -12,10 +11,10 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../api";
-import { getServiceImage, getServicePopupImage } from "../assets";
 import { formatInr } from "../components/ServiceCard";
+import { ServiceImage } from "../components/ServiceImage";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
@@ -55,6 +54,8 @@ export function ServiceDetailModal() {
   const [loadingLive, setLoadingLive] = useState(false);
   const [selectedPkgIndex, setSelectedPkgIndex] = useState(0);
   const [expandedFaqIndex, setExpandedFaqIndex] = useState<number | null>(null);
+  const insets = useSafeAreaInsets();
+  const topInset = Math.max(insets.top, Platform.OS === "android" ? StatusBar.currentHeight || 0 : 0);
 
   useEffect(() => {
     if (!detailService?.slug) {
@@ -188,10 +189,10 @@ export function ServiceDetailModal() {
       visible={Boolean(detailService)}
       animationType="slide"
       transparent={false}
-      statusBarTranslucent={false}
+      statusBarTranslucent
       onRequestClose={() => setDetailService(null)}
     >
-      <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
+      <SafeAreaView style={[styles.safeArea, { paddingTop: topInset + spacing.sm }]} edges={["left", "right", "bottom"]}>
         <StatusBar barStyle="dark-content" />
 
         <SwipeBackContainer onBack={() => setDetailService(null)} style={styles.swipeContainer}>
@@ -223,11 +224,11 @@ export function ServiceDetailModal() {
           <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
             {/* Top Hero Photo Container */}
             <View style={styles.heroImageContainer}>
-              <Image
-                source={getServicePopupImage(currentService)}
+              <ServiceImage
+                service={currentService}
+                variant="popup"
                 style={styles.heroImage}
-                resizeMode="cover"
-                fadeDuration={0}
+                resizeMode="contain"
               />
 
               {loadingLive && (
@@ -485,7 +486,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.surface,
-    paddingTop: Platform.OS === "android" ? Math.max(StatusBar.currentHeight || 28, 28) : 0,
   },
   swipeContainer: {
     flex: 1,
@@ -529,7 +529,7 @@ const styles = StyleSheet.create({
   },
   heroImageContainer: {
     width: "100%",
-    aspectRatio: 16 / 9,
+    aspectRatio: 16 / 7,
     backgroundColor: "#F3EFEC",
     position: "relative",
     overflow: "hidden",

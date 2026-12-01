@@ -362,13 +362,17 @@ export function CartModal() {
 
   // ------------------------------------------------------------------- render
   const itemEstimatePaise = cartTotalPaise;
-  const payNow = quote
-    ? quote.payment_policy === "PAY_AT_VISIT"
+  // What the backend will charge online now: nothing for pay-at-visit, the
+  // quote's advance when one is set, otherwise the full prepaid total.
+  const advancePaise = quote?.advance_paise ?? 0;
+  const payNow = !quote
+    ? 0
+    : quote.payment_policy === "PAY_AT_VISIT"
       ? 0
-      : quote.payment_policy === "ADVANCE"
-        ? quote.advance_paise ?? quote.total_paise
-        : quote.total_paise
-    : 0;
+      : advancePaise > 0 && advancePaise < quote.total_paise
+        ? advancePaise
+        : quote.total_paise;
+  const balanceAfterService = quote ? Math.max(0, quote.total_paise - payNow) : 0;
   const primaryActionLabel = !user
     ? "Login to continue"
     : !activeAddress
@@ -380,7 +384,7 @@ export function CartModal() {
             ? "Check payment status"
             : `Retry payment ${formatInr(payNow)}`
           : payNow > 0
-            ? `Confirm & pay ${formatInr(payNow)}`
+            ? `Confirm & pay ${balanceAfterService > 0 ? "advance " : ""}${formatInr(payNow)}`
             : "Confirm booking";
 
   const onPrimaryAction = () => {
@@ -527,18 +531,26 @@ export function CartModal() {
                             <Text style={styles.boldTotalLabel}>Total amount</Text>
                             <Text style={styles.boldTotalValue}>{formatInr(quote.total_paise)}</Text>
                           </View>
-                          <View style={styles.summaryLineRow}>
-                            <Text style={styles.boldPayableLabel}>
-                              {payNow > 0 ? "Pay now" : "Pay after service"}
-                            </Text>
-                            <Text style={styles.boldPayableValue}>
-                              {formatInr(payNow > 0 ? payNow : quote.total_paise)}
-                            </Text>
-                          </View>
-                          {quote.payment_policy === "ADVANCE" && (quote.remaining_balance_paise ?? 0) > 0 && (
-                            <Text style={extra.note}>
-                              Balance {formatInr(quote.remaining_balance_paise ?? 0)} is paid after the service.
-                            </Text>
+                          {payNow > 0 && balanceAfterService > 0 ? (
+                            <>
+                              <View style={styles.summaryLineRow}>
+                                <Text style={styles.boldPayableLabel}>Advance (pay now)</Text>
+                                <Text style={styles.boldPayableValue}>{formatInr(payNow)}</Text>
+                              </View>
+                              <View style={styles.summaryLineRow}>
+                                <Text style={styles.summaryLineLabel}>Balance after service</Text>
+                                <Text style={styles.summaryLineValue}>{formatInr(balanceAfterService)}</Text>
+                              </View>
+                            </>
+                          ) : (
+                            <View style={styles.summaryLineRow}>
+                              <Text style={styles.boldPayableLabel}>
+                                {payNow > 0 ? "Pay now" : "Pay after service"}
+                              </Text>
+                              <Text style={styles.boldPayableValue}>
+                                {formatInr(payNow > 0 ? payNow : quote.total_paise)}
+                              </Text>
+                            </View>
                           )}
                         </>
                       ) : (

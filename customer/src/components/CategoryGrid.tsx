@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Image,
   Modal,
@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { HomeIconAssets } from "../assets";
@@ -30,14 +31,28 @@ interface CategoryTileDef {
 
 const HOME_TILES: CategoryTileDef[] = [
   {
-    key: "ac",
-    label: "AC Service & Repair",
-    imageKey: "ac",
-    categorySlug: "ac",
+    key: "cleaning",
+    label: "Cleaning & Pest Control",
+    imageKey: "deep-cleaning",
+    subs: [
+      { slug: "full-house-cleaning", label: "Full House Cleaning", imageKey: "full-house-cleaning" },
+      { slug: "bathroom-cleaning", label: "Bathroom Cleaning", imageKey: "bathroom-cleaning" },
+      { slug: "kitchen-cleaning", label: "Kitchen Cleaning", imageKey: "kitchen-cleaning" },
+    ],
+  },
+  {
+    key: "handyman",
+    label: "Electrical, Plumbing & Carpentry",
+    imageKey: "handyman",
+    subs: [
+      { slug: "electrician", label: "Electrician", imageKey: "electrician" },
+      { slug: "plumber", label: "Plumber", imageKey: "plumber" },
+      { slug: "carpenter", label: "Carpenter", imageKey: "carpenter" },
+    ],
   },
   {
     key: "appliances",
-    label: "Appliance Services",
+    label: "Home Appliances",
     imageKey: "appliance-services",
     subs: [
       { slug: "ac", label: "AC", imageKey: "ac" },
@@ -49,35 +64,8 @@ const HOME_TILES: CategoryTileDef[] = [
       { slug: "cctv", label: "CCTV", imageKey: "cctv" },
       { slug: "microwave-oven", label: "Microwave", imageKey: "microwave-oven" },
       { slug: "dishwasher", label: "Dishwasher", imageKey: "dishwasher" },
+      { slug: "chimney", label: "Chimney", imageKey: "appliance-services" },
     ],
-  },
-  {
-    key: "deep-cleaning",
-    label: "Deep Cleaning",
-    imageKey: "deep-cleaning",
-    subs: [
-      { slug: "cleaning", label: "Bathroom Cleaning", imageKey: "bathroom-cleaning" },
-      { slug: "cleaning", label: "Kitchen Cleaning", imageKey: "kitchen-cleaning" },
-      { slug: "cleaning", label: "Full House Cleaning", imageKey: "full-house-cleaning" },
-    ],
-  },
-  {
-    key: "electrician",
-    label: "Electrician",
-    imageKey: "electrician",
-    categorySlug: "electrician",
-  },
-  {
-    key: "plumber",
-    label: "Plumber",
-    imageKey: "plumber",
-    categorySlug: "plumber",
-  },
-  {
-    key: "carpenter",
-    label: "Carpenter",
-    imageKey: "carpenter",
-    categorySlug: "carpenter",
   },
   {
     key: "water-tank",
@@ -86,22 +74,39 @@ const HOME_TILES: CategoryTileDef[] = [
     categorySlug: "water-tank-cleaning",
   },
   {
-    key: "sofa",
-    label: "Sofa Repair",
-    imageKey: "sofa-repair",
-    categorySlug: "sofa",
-  },
-  {
     key: "mosquito",
     label: "Mosquito Net",
     imageKey: "mosquito-net",
     categorySlug: "mosquito-net",
   },
+  {
+    key: "sofa",
+    label: "Sofa Repair",
+    imageKey: "sofa-repair",
+    categorySlug: "sofa",
+  },
+  { key: "ac", label: "AC Service & Repair", imageKey: "ac", categorySlug: "ac" },
+  { key: "bathroom", label: "Bathroom Cleaning", imageKey: "bathroom-cleaning", categorySlug: "bathroom-cleaning" },
+  { key: "kitchen", label: "Kitchen Cleaning", imageKey: "kitchen-cleaning", categorySlug: "kitchen-cleaning" },
 ];
 
 export function CategoryGrid() {
-  const { setActiveTab, setSelectedCategorySlug } = useApp();
+  const { width: screenWidth } = useWindowDimensions();
+  const compact = screenWidth < 360;
+  const { activeTab, catalog, setActiveTab, setSelectedCategorySlug, setSearchQuery } = useApp();
   const [activeSheetTile, setActiveSheetTile] = useState<CategoryTileDef | null>(null);
+  const isApplianceSheet = activeSheetTile?.key === "appliances";
+  const categories = catalog?.categories ?? [];
+
+  useEffect(() => {
+    if (activeTab !== "home") setActiveSheetTile(null);
+  }, [activeTab]);
+
+  const navigateToCategory = (slug: string) => {
+    setSelectedCategorySlug(slug);
+    setSearchQuery("");
+    setActiveTab("services");
+  };
 
   const handleTilePress = (tile: CategoryTileDef) => {
     if (tile.subs && tile.subs.length > 0) {
@@ -109,20 +114,27 @@ export function CategoryGrid() {
       return;
     }
     if (tile.categorySlug) {
-      setSelectedCategorySlug(tile.categorySlug);
-      setActiveTab("services");
+      navigateToCategory(tile.categorySlug);
     }
   };
 
   const handleSubSelect = (slug: string) => {
     setActiveSheetTile(null);
-    setSelectedCategorySlug(slug);
-    setActiveTab("services");
+    navigateToCategory(slug);
   };
+
+  // Render the known choices immediately. Catalog data enriches their images and
+  // adds new categories, but a slow request must not leave the sheet empty.
+  const subcategories = [...(activeSheetTile?.subs ?? [])];
+  if (activeSheetTile?.key === "cleaning") {
+    for (const category of categories.filter((item) => item.is_active !== false && item.slug.includes("pest"))) {
+      subcategories.push({ slug: category.slug, label: category.name, imageKey: "deep-cleaning" });
+    }
+  }
 
   return (
     <View style={styles.container}>
-      {/* 3-Column Grid matching live site */}
+      {/* Bundled icons appear immediately while backend data loads. */}
       <View style={styles.grid}>
         {HOME_TILES.map((tile) => {
           const iconSource = HomeIconAssets[tile.imageKey];
@@ -133,6 +145,7 @@ export function CategoryGrid() {
               style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}
               accessibilityRole="button"
               accessibilityLabel={tile.label}
+              accessibilityHint={tile.subs ? "Opens service choices" : "Opens services"}
             >
               <View style={styles.tileImageBox}>
                 {iconSource ? (
@@ -146,7 +159,7 @@ export function CategoryGrid() {
                   <Ionicons name="sparkles" size={28} color={colors.primary} />
                 )}
               </View>
-              <Text style={styles.tileLabel} numberOfLines={2}>
+              <Text style={[styles.tileLabel, compact && styles.compactLabel]} numberOfLines={3}>
                 {tile.label}
               </Text>
             </Pressable>
@@ -155,8 +168,8 @@ export function CategoryGrid() {
       </View>
 
       {/* Sub-Service Modal Sheet matching live site SubSheet */}
-      <Modal
-        visible={activeSheetTile !== null}
+      {activeTab === "home" && activeSheetTile !== null && <Modal
+        visible
         transparent
         animationType="slide"
         onRequestClose={() => setActiveSheetTile(null)}
@@ -168,7 +181,7 @@ export function CategoryGrid() {
           />
           <SwipeBackContainer
             onBack={() => setActiveSheetTile(null)}
-            style={styles.modalSheet}
+            style={[styles.modalSheet, isApplianceSheet && styles.applianceModalSheet]}
           >
             <View style={styles.sheetHandle} />
 
@@ -187,11 +200,12 @@ export function CategoryGrid() {
 
             {/* Sub-grid of items */}
             <ScrollView
-              contentContainerStyle={styles.subGridContent}
+              contentContainerStyle={[styles.subGridContent, isApplianceSheet && styles.applianceSubGridContent]}
+              scrollEnabled={!isApplianceSheet}
               showsVerticalScrollIndicator={false}
             >
-              <View style={styles.subGrid}>
-                {activeSheetTile?.subs?.map((sub) => {
+              <View style={[styles.subGrid, isApplianceSheet && styles.applianceSubGrid]}>
+                {subcategories.map((sub) => {
                   const subIconSource = HomeIconAssets[sub.imageKey];
                   return (
                     <Pressable
@@ -199,12 +213,13 @@ export function CategoryGrid() {
                       onPress={() => handleSubSelect(sub.slug)}
                       style={({ pressed }) => [
                         styles.subTile,
+                        isApplianceSheet && styles.applianceSubTile,
                         pressed && styles.subTilePressed,
                       ]}
                       accessibilityRole="button"
                       accessibilityLabel={sub.label}
                     >
-                      <View style={styles.subTileImageBox}>
+                      <View style={[styles.subTileImageBox, isApplianceSheet && styles.applianceSubTileImageBox]}>
                         {subIconSource ? (
                           <Image
                             source={subIconSource}
@@ -216,7 +231,7 @@ export function CategoryGrid() {
                           <Ionicons name="sparkles" size={24} color={colors.primary} />
                         )}
                       </View>
-                      <Text style={styles.subTileLabel} numberOfLines={2}>
+                      <Text style={[styles.subTileLabel, compact && styles.compactLabel, isApplianceSheet && styles.applianceSubTileLabel]} numberOfLines={3}>
                         {sub.label}
                       </Text>
                     </Pressable>
@@ -226,7 +241,7 @@ export function CategoryGrid() {
             </ScrollView>
           </SwipeBackContainer>
         </View>
-      </Modal>
+      </Modal>}
     </View>
   );
 }
@@ -239,7 +254,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
-    rowGap: spacing.lg,
+    rowGap: spacing.md,
     paddingVertical: spacing.xs,
   },
   tile: {
@@ -247,7 +262,6 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "flex-start",
-    paddingVertical: spacing.xs,
     paddingHorizontal: 2,
     borderWidth: 0,
   },
@@ -256,15 +270,18 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.95 }],
   },
   tileImageBox: {
-    width: 64,
-    height: 64,
+    width: "100%",
+    maxWidth: 112,
+    aspectRatio: 1,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
+    backgroundColor: "#F6F4F2",
+    borderRadius: radii.lg,
   },
   tileImage: {
-    width: 60,
-    height: 60,
+    width: "86%",
+    height: "86%",
   },
   tileLabel: {
     fontSize: 12,
@@ -272,6 +289,11 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: "center",
     lineHeight: 16,
+    minHeight: 48,
+  },
+  compactLabel: {
+    fontSize: 11,
+    lineHeight: 14,
   },
   modalOverlay: {
     flex: 1,
@@ -288,6 +310,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xxl,
     maxHeight: "78%",
+  },
+  applianceModalSheet: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.md,
+    maxHeight: "90%",
   },
   sheetHandle: {
     width: 40,
@@ -321,33 +348,49 @@ const styles = StyleSheet.create({
   subGridContent: {
     paddingVertical: spacing.sm,
   },
+  applianceSubGridContent: {
+    paddingVertical: spacing.xs,
+  },
+  // Left-aligned so a partly filled last row doesn't spread to the edges.
   subGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    justifyContent: "space-between",
+    justifyContent: "flex-start",
     rowGap: spacing.md,
+    marginHorizontal: -4,
+  },
+  applianceSubGrid: {
+    rowGap: spacing.sm,
   },
   subTile: {
-    width: "31.5%",
+    width: "33.333%",
+    paddingHorizontal: 4,
     alignItems: "center",
     justifyContent: "flex-start",
-    paddingVertical: spacing.xs,
+  },
+  applianceSubTile: {
+    width: "25%",
   },
   subTilePressed: {
     opacity: 0.65,
     transform: [{ scale: 0.95 }],
   },
   subTileImageBox: {
-    width: 60,
-    height: 60,
+    width: "100%",
+    maxWidth: 100,
+    aspectRatio: 1,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
-    backgroundColor: "transparent",
+    backgroundColor: "#F6F4F2",
+    borderRadius: radii.md,
+  },
+  applianceSubTileImageBox: {
+    maxWidth: 64,
   },
   subTileImage: {
-    width: 56,
-    height: 56,
+    width: "86%",
+    height: "86%",
   },
   subTileLabel: {
     fontSize: 12,
@@ -355,5 +398,9 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: "center",
     lineHeight: 16,
+  },
+  applianceSubTileLabel: {
+    fontSize: 10.5,
+    lineHeight: 13,
   },
 });
