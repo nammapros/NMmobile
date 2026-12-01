@@ -375,7 +375,7 @@ export function HomeScreen() {
       {mostBooked.length > 0 && (
         <View style={styles.sectionWrap}>
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionHeading}>Most Booked Services</Text>
+            <Text style={[styles.sectionHeading, styles.sectionHeadingInRow]}>Most Booked Services</Text>
             <Pressable onPress={() => setActiveTab("services")}>
               <Text style={styles.sectionActionText}>See all</Text>
             </Pressable>
@@ -730,7 +730,7 @@ const styles = StyleSheet.create({
   activeBookingCard: {
     backgroundColor: "#FDF4F6",
     marginHorizontal: spacing.lg,
-    marginTop: spacing.md,
+    marginTop: spacing.xxl,
     padding: spacing.md,
     borderRadius: radii.xl,
     borderWidth: 1.5,
@@ -800,24 +800,28 @@ const styles = StyleSheet.create({
   // 3. Home category grid
   categoryGridSection: {
     paddingHorizontal: spacing.md,
-    marginTop: spacing.sm,
+    marginTop: spacing.xxl,
   },
   // 4. Most Booked Horizontal Scroll Section (from ps-mobile)
   sectionWrap: {
-    marginTop: spacing.xl,
+    marginTop: spacing.xxxl + spacing.sm,
     paddingHorizontal: spacing.lg,
   },
   sectionHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: spacing.md,
+    marginBottom: spacing.lg,
+  },
+  sectionHeadingInRow: {
+    marginBottom: 0,
   },
   sectionHeading: {
     fontSize: 18,
     fontWeight: "800",
     color: colors.heading,
     letterSpacing: -0.3,
+    marginBottom: spacing.lg,
   },
   sectionActionText: {
     fontSize: 13,
@@ -997,7 +1001,7 @@ const styles = StyleSheet.create({
   },
   searchPromoBanner: {
     alignSelf: "center",
-    marginTop: spacing.md,
+    marginTop: spacing.xl,
     borderRadius: radii.xl,
     overflow: "hidden",
     backgroundColor: colors.surface,
@@ -1006,7 +1010,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "center",
     gap: 6,
-    marginTop: spacing.sm,
+    marginTop: spacing.md,
   },
   spotlightDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#D6CEC6" },
   spotlightDotActive: { width: 18, backgroundColor: colors.primary },
@@ -1106,7 +1110,7 @@ const styles = StyleSheet.create({
 
   // 9. Trust Banner "You call. We fix it right."
   trustBannerWrap: {
-    marginTop: spacing.xl,
+    marginTop: spacing.xxxl + spacing.sm,
     paddingHorizontal: spacing.lg,
   },
   trustBannerCard: {
@@ -1178,7 +1182,7 @@ const styles = StyleSheet.create({
   // 10. The NammaPros Promise Footer
   promiseCard: {
     marginHorizontal: spacing.lg,
-    marginTop: spacing.xl,
+    marginTop: spacing.xxxl,
     padding: spacing.md,
     backgroundColor: colors.surface,
     borderRadius: radii.lg,
