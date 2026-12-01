@@ -4,6 +4,8 @@ import { Platform } from "react-native";
 import { IS_DEV_BUILD } from "./config";
 import type {
   Address,
+  LocationSuggestion,
+  ResolvedLocation,
   Booking,
   CatalogResponse,
   Hold,
@@ -518,6 +520,37 @@ export const api = {
   createAddress: async (address: Omit<Address, "id">): Promise<Address> => {
     requireAuth();
     return request<Address>("/customers/addresses/", "POST", address);
+  },
+
+  // ---- Location search (Google Maps, proxied by the backend; no key in the app) ----
+
+  locationAutocomplete: async (
+    input: string,
+    opts: { lat?: number; lng?: number; city?: string } = {}
+  ): Promise<{ suggestions: LocationSuggestion[] }> => {
+    const q = new URLSearchParams({ input });
+    if (opts.lat != null) q.set("lat", String(opts.lat));
+    if (opts.lng != null) q.set("lng", String(opts.lng));
+    if (opts.city) q.set("city", opts.city);
+    return request(`/location/autocomplete/?${q.toString()}`);
+  },
+
+  locationGeocode: async (placeId: string): Promise<ResolvedLocation> =>
+    request(`/location/geocode/?place_id=${encodeURIComponent(placeId)}`),
+
+  locationReverseGeocode: async (lat: number, lng: number): Promise<ResolvedLocation> =>
+    request(`/location/reverse-geocode/?lat=${lat}&lng=${lng}`),
+
+  serviceAreaCheck: async (params: { postal_code?: string; city?: string; locality?: string }): Promise<{
+    supported: boolean;
+    is_supported?: boolean;
+    service_area: { id: string; name: string; city: string; postal_code: string } | null;
+  }> => {
+    const q = new URLSearchParams();
+    if (params.postal_code) q.set("postal_code", params.postal_code);
+    if (params.city) q.set("city", params.city);
+    if (params.locality) q.set("locality", params.locality);
+    return request(`/service-areas/check/?${q.toString()}`);
   },
 
   /** Revokes the refresh token server-side. Best effort; local sign-out happens regardless. */

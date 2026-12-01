@@ -152,3 +152,21 @@ describe("startup", () => {
     expect(mod.getApiBaseUrl()).toBe(BASE);
   });
 });
+
+describe("location search", () => {
+  it("works without sign-in and passes the city through", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, { suggestions: [{ id: "p1", description: "Adyar, Chennai", main_text: "Adyar", secondary_text: "Chennai" }] })
+    );
+    const res = await mod.api.locationAutocomplete("Adyar", { city: "Chennai" });
+    expect(res.suggestions[0].id).toBe("p1");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${BASE}/api/v1/location/autocomplete/?input=Adyar&city=Chennai`);
+    expect(init.headers.Authorization).toBeUndefined();
+  });
+
+  it("surfaces provider errors instead of inventing places", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(400, { error: { message: "Maps unavailable", code: "UPSTREAM" } }));
+    await expect(mod.api.locationGeocode("p1")).rejects.toMatchObject({ message: "Maps unavailable" });
+  });
+});

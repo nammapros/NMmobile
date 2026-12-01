@@ -42,7 +42,13 @@
           }
         }
       ],
-      "@sentry/react-native"
+      "@sentry/react-native",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "NammaPros uses your location to find your address and check that we serve your area."
+        }
+      ]
     ],
     "extra": {
       "apiBaseUrl": "https://nammapros-api-production-177323361322.asia-southeast1.run.app",
@@ -62,10 +68,6 @@
         "projectId": "999d1da0-2008-479c-b03e-86fd1ab62053"
       }
     },
-    "owner": "xenfirm",
-    "plugins": [
-      "@react-native-firebase/app",
-      "@react-native-firebase/auth"
-    ]
+    "owner": "xenfirm"
   }
 }

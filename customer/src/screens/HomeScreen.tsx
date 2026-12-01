@@ -51,6 +51,7 @@ export function HomeScreen() {
     setActiveTab,
     setSelectedCategorySlug,
     selectedCity,
+    selectedLocation,
     setDetailService,
     setSearchQuery,
     activeTrackingBooking,
@@ -79,8 +80,9 @@ export function HomeScreen() {
     return () => clearInterval(timer);
   }, [activeTab]);
 
-  const activeAddressLine =
-    savedAddresses && savedAddresses.length > 0
+  const activeAddressLine = selectedLocation
+    ? [selectedLocation.locality, selectedLocation.city].filter(Boolean).join(", ")
+    : savedAddresses && savedAddresses.length > 0
       ? savedAddresses[0].line_1 || savedAddresses[0].locality || savedAddresses[0].label || selectedCity
       : selectedCity;
 

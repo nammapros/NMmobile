@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   api,
   clearSession,
@@ -11,7 +11,16 @@ import {
   setApiBaseUrl,
   type Tokens,
 } from "../api";
-import type { Address, Booking, CartItem, CatalogResponse, Package, Service, UserProfile } from "../types";
+import type {
+  Address,
+  Booking,
+  CartItem,
+  CatalogResponse,
+  Package,
+  ResolvedLocation,
+  Service,
+  UserProfile,
+} from "../types";
 
 export type TabName = "home" | "services" | "bookings" | "account";
 
@@ -19,6 +28,11 @@ interface AppContextType {
   // Navigation
   activeTab: TabName;
   setActiveTab: (tab: TabName) => void;
+  /**
+   * Returns to the previous main screen (tab + category). Returns false when
+   * there is nowhere to go back to, so the OS can handle it (exit the app).
+   */
+  goBack: () => boolean;
 
   // Catalog
   catalog: CatalogResponse | null;
@@ -31,6 +45,9 @@ interface AppContextType {
   setSelectedCity: (city: string) => void;
   selectedPincode: string;
   setSelectedPincode: (pin: string) => void;
+  /** Exact place the customer picked in location search (pre-fills new addresses). */
+  selectedLocation: ResolvedLocation | null;
+  setSelectedLocation: (loc: ResolvedLocation | null) => void;
 
   // Cart
   cartItems: CartItem[];
@@ -97,13 +114,14 @@ export const MAX_ITEM_QUANTITY = 10;
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [activeTab, setActiveTab] = useState<TabName>("home");
+  const [activeTab, setActiveTabState] = useState<TabName>("home");
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   const [selectedCity, setSelectedCity] = useState("Chennai");
   const [selectedPincode, setSelectedPincode] = useState("600020");
+  const [selectedLocation, setSelectedLocation] = useState<ResolvedLocation | null>(null);
 
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [detailService, setDetailService] = useState<Service | null>(null);
@@ -152,6 +170,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [currentApiUrl, setCurrentApiUrl] = useState(getApiBaseUrl());
 
   const [selectedCategorySlug, setSelectedCategorySlug] = useState<string | null>(null);
+
+  // ---- Screen history for the back gesture / Android back button ----
+  // Refs hold the state as of the last render, so a category change made in the
+  // same tap as a tab change still records the screen the user came from.
+  const navRef = useRef<{ tab: TabName; category: string | null }>({ tab: "home", category: null });
+  const historyRef = useRef<{ tab: TabName; category: string | null }[]>([]);
+  useEffect(() => {
+    navRef.current = { tab: activeTab, category: selectedCategorySlug };
+  }, [activeTab, selectedCategorySlug]);
+
+  const setActiveTab = useCallback((tab: TabName) => {
+    const from = navRef.current;
+    if (tab === "home") {
+      // Home is the root: going there clears the trail so back then exits.
+      historyRef.current = [];
+    } else if (from.tab !== tab || tab === "services") {
+      historyRef.current = [...historyRef.current, from].slice(-20);
+    }
+    setActiveTabState(tab);
+  }, []);
+
+  const goBack = useCallback((): boolean => {
+    const prev = historyRef.current.pop();
+    if (prev) {
+      setSelectedCategorySlug(prev.category);
+      setActiveTabState(prev.tab);
+      return true;
+    }
+    if (navRef.current.tab !== "home") {
+      setSelectedCategorySlug(null);
+      setActiveTabState("home");
+      return true;
+    }
+    return false;
+  }, []);
   const [searchQuery, setSearchQuery] = useState("");
 
   const refreshCatalog = async () => {
@@ -270,6 +323,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       value={{
         activeTab,
         setActiveTab,
+        goBack,
         catalog,
         loadingCatalog,
         catalogError,
@@ -278,6 +332,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSelectedCity,
         selectedPincode,
         setSelectedPincode,
+        selectedLocation,
+        setSelectedLocation,
         cartItems,
         addToCart,
         updateQuantity,

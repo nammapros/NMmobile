@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import React from "react";
 import {
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -32,10 +33,17 @@ import { colors, isAndroid, radii, spacing, statusBarHeight } from "./src/theme"
 initMonitoring();
 
 function MainNavigator() {
-  const { activeTab, cartItemCount, cartTotalPaise, setIsCartOpen, user } = useApp();
+  const { activeTab, cartItemCount, cartTotalPaise, setIsCartOpen, user, goBack } = useApp();
   React.useEffect(() => {
     setMonitoringUser(user?.id ?? null);
   }, [user?.id]);
+
+  // Android back button / back gesture: return to the previous screen instead
+  // of leaving the app. Open modals handle back themselves (onRequestClose).
+  React.useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => goBack());
+    return () => sub.remove();
+  }, [goBack]);
   const insets = useSafeAreaInsets();
   const topInset = Math.max(
     insets.top,

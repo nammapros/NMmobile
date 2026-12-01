@@ -51,6 +51,7 @@ export function BookingsScreen() {
     setIsAuthOpen,
     bookingsVersion,
     notifyBookingsChanged,
+    goBack,
   } = useApp();
 
   const [activeSegment, setActiveSegment] = useState<"upcoming" | "completed">("upcoming");
@@ -175,7 +176,7 @@ export function BookingsScreen() {
   const canRate = Boolean(detail?.can_review);
 
   return (
-    <SwipeBackContainer onBack={() => setActiveTab("home")} style={styles.container}>
+    <SwipeBackContainer onBack={goBack} style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>My Bookings</Text>
       </View>

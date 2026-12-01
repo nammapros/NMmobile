@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  BackHandler,
   FlatList,
   Image,
   Modal,
@@ -23,6 +24,7 @@ import {
 import { formatInr, ServiceCard } from "../components/ServiceCard";
 import { ServiceImage } from "../components/ServiceImage";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
 import type { Service } from "../types";
@@ -205,6 +207,7 @@ const TRENDING_SEARCHES = [
 ];
 
 export function ServicesScreen() {
+  const insets = useSafeAreaInsets();
   const {
     catalog,
     catalogError,
@@ -219,6 +222,8 @@ export function ServicesScreen() {
     cartItemCount,
     cartTotalPaise,
     setIsCartOpen,
+    activeTab,
+    goBack,
   } = useApp();
 
   const [isSearchActive, setIsSearchActive] = useState(false);
@@ -335,13 +340,23 @@ export function ServicesScreen() {
       setIsSearchActive(false);
       setLocalSearch("");
       setSearchQuery("");
-    } else if (selectedCategorySlug) {
-      setSelectedCategorySlug(null);
-      setActiveTab("home");
     } else {
-      setActiveTab("home");
+      goBack();
     }
   };
+
+  // While searching, the Android back gesture clears the search first.
+  const searching = activeTab === "services" && (isSearchActive || localSearch.length > 0);
+  useEffect(() => {
+    if (!searching) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setIsSearchActive(false);
+      setLocalSearch("");
+      setSearchQuery("");
+      return true;
+    });
+    return () => sub.remove();
+  }, [searching, setSearchQuery]);
 
   const handleScrollToGroup = (key: GroupKey) => {
     const groupIndex = detailRows.findIndex((row) => row.kind === "header" && row.group.key === key);
@@ -791,12 +806,14 @@ export function ServicesScreen() {
       <Modal
         visible={menuOpen}
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={() => setMenuOpen(false)}
       >
         <View style={styles.modalBackdrop}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
-          <View style={styles.sheetPanel}>
+          <View style={[styles.sheetPanel, { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.md }]}>
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>Choose a section</Text>
               <Pressable onPress={() => setMenuOpen(false)} hitSlop={12}>

@@ -251,3 +251,24 @@ export interface UserProfile {
   email?: string;
   role?: string;
 }
+
+/** Google Places suggestion returned by the backend's /location/autocomplete/. */
+export interface LocationSuggestion {
+  id: string;
+  description: string;
+  main_text: string;
+  secondary_text: string;
+}
+
+/** Address resolved by the backend's /location/geocode/ or /location/reverse-geocode/. */
+export interface ResolvedLocation {
+  formatted_address: string;
+  house_flat: string;
+  street: string;
+  locality: string;
+  city: string;
+  state: string;
+  postal_code: string;
+  latitude: number | null;
+  longitude: number | null;
+}

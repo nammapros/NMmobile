@@ -25,6 +25,7 @@ import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
 
 export function AccountScreen() {
   const {
+    goBack,
     user,
     signIn,
     signOut,
@@ -135,7 +136,7 @@ export function AccountScreen() {
     .toUpperCase();
 
   return (
-    <SwipeBackContainer onBack={() => setActiveTab("home")} style={styles.container}>
+    <SwipeBackContainer onBack={goBack} style={styles.container}>
       {/* ========================================================
           SCREEN 21: PROFILE / MY ACCOUNT
           ======================================================== */}

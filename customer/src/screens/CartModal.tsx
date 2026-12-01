@@ -58,6 +58,7 @@ export function CartModal() {
     refreshAddresses,
     setActiveTrackingBooking,
     notifyBookingsChanged,
+    selectedLocation,
   } = useApp();
 
   const [currentStep, setCurrentStep] = useState<CheckoutStep>("cart");
@@ -154,6 +155,12 @@ export function CartModal() {
   }
 
   const handleStepBack = () => {
+    if (paymentOrder) return; // Razorpay sheet handles its own back.
+    if (showAddressPicker) {
+      setShowAddressPicker(false);
+      setShowAddAddressForm(false);
+      return;
+    }
     if (currentStep === "slot") setCurrentStep("cart");
     else closeCart();
   };
@@ -161,7 +168,12 @@ export function CartModal() {
   // ---------------------------------------------------------------- addresses
   const openAddAddress = () => {
     setAddrName(user?.name || "");
-    setAddrPincode(selectedPincode || "");
+    // Pre-fill from the place picked in location search (Google Maps via backend).
+    const loc = selectedLocation;
+    setAddrHouse(loc?.house_flat || "");
+    setAddrStreet(loc?.street || "");
+    setAddrLocality(loc?.locality || "");
+    setAddrPincode(loc?.postal_code || selectedPincode || "");
     setShowAddAddressForm(true);
   };
 
@@ -188,6 +200,10 @@ export function CartModal() {
         state: STATE_FOR_CITY[selectedCity] ?? "Tamil Nadu",
         postal_code: pin,
         ...(addrLandmark.trim() ? { landmark: addrLandmark.trim() } : {}),
+        // Map coordinates help dispatch, but only when the PIN still matches the searched place.
+        ...(selectedLocation?.latitude != null && selectedLocation.postal_code === pin
+          ? { latitude: selectedLocation.latitude, longitude: selectedLocation.longitude }
+          : {}),
         is_default: savedAddresses.length === 0,
       });
       addSavedAddress(created);

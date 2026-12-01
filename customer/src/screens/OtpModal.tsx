@@ -22,10 +22,12 @@ import {
 import type { Tokens } from "../api";
 import type { UserProfile } from "../types";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
 
 export function OtpModal() {
+  const insets = useSafeAreaInsets();
   const { isAuthOpen, setIsAuthOpen, signIn } = useApp();
 
   const [step, setStep] = useState<"phone" | "otp">("phone");
@@ -173,7 +175,7 @@ export function OtpModal() {
               setIsAuthOpen(false);
             }
           }}
-          style={styles.sheetContainer}
+          style={[styles.sheetContainer, { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg }]}
         >
           {/* Top Handle Bar */}
           <View style={styles.handleBar} />

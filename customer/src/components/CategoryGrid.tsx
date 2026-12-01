@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HomeIconAssets } from "../assets";
 import { SwipeBackContainer } from "./SwipeBackContainer";
 import { useApp } from "../state/AppContext";
@@ -96,6 +97,10 @@ export function CategoryGrid() {
   const { activeTab, catalog, setActiveTab, setSelectedCategorySlug, setSearchQuery } = useApp();
   const [activeSheetTile, setActiveSheetTile] = useState<CategoryTileDef | null>(null);
   const isApplianceSheet = activeSheetTile?.key === "appliances";
+  // The sheet is drawn edge-to-edge, so keep its content above the system
+  // navigation / gesture bar (otherwise the last row hides behind it).
+  const insets = useSafeAreaInsets();
+  const sheetBottomPadding = Math.max(insets.bottom, spacing.md) + spacing.md;
   const categories = catalog?.categories ?? [];
 
   useEffect(() => {
@@ -171,6 +176,8 @@ export function CategoryGrid() {
       {activeTab === "home" && activeSheetTile !== null && <Modal
         visible
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="slide"
         onRequestClose={() => setActiveSheetTile(null)}
       >
@@ -181,7 +188,11 @@ export function CategoryGrid() {
           />
           <SwipeBackContainer
             onBack={() => setActiveSheetTile(null)}
-            style={[styles.modalSheet, isApplianceSheet && styles.applianceModalSheet]}
+            style={[
+              styles.modalSheet,
+              isApplianceSheet && styles.applianceModalSheet,
+              { paddingBottom: sheetBottomPadding },
+            ]}
           >
             <View style={styles.sheetHandle} />
 
@@ -201,7 +212,7 @@ export function CategoryGrid() {
             {/* Sub-grid of items */}
             <ScrollView
               contentContainerStyle={[styles.subGridContent, isApplianceSheet && styles.applianceSubGridContent]}
-              scrollEnabled={!isApplianceSheet}
+              bounces={false}
               showsVerticalScrollIndicator={false}
             >
               <View style={[styles.subGrid, isApplianceSheet && styles.applianceSubGrid]}>
@@ -304,6 +315,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modalSheet: {
+    // Size to content, capped by maxHeight; the list scrolls if it still doesn't fit.
+    flexShrink: 1,
     backgroundColor: colors.surface,
     borderTopLeftRadius: radii.xl,
     borderTopRightRadius: radii.xl,
