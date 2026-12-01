@@ -19,6 +19,9 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "ANDROID_ABIS": "arm64-v8a"
       }
     },
     "production": {
@@ -26,6 +29,9 @@
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "ANDROID_ABIS": "armeabi-v7a,arm64-v8a"
       }
     }
   },
