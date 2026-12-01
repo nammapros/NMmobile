@@ -14,6 +14,12 @@ export interface SendOtpResult {
 
 const UNSUPPORTED = "Sign-in is available in the NammaPros mobile app.";
 
+export const SIGN_IN_UNAVAILABLE_MESSAGE = UNSUPPORTED;
+
+export function isPhoneSignInAvailable(): boolean {
+  return false;
+}
+
 export async function sendFirebaseOtp(_rawPhone: string): Promise<SendOtpResult> {
   throw new Error(UNSUPPORTED);
 }

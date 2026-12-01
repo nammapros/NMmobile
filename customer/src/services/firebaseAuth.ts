@@ -9,13 +9,7 @@
  * Firebase test numbers (Console → Authentication → Sign-in method → Phone)
  * are the supported way to sign in during QA.
  */
-import {
-  getAuth,
-  onAuthStateChanged,
-  signInWithPhoneNumber,
-  signOut,
-  type ConfirmationResult,
-} from "@react-native-firebase/auth";
+import type { ConfirmationResult } from "@react-native-firebase/auth";
 import { api, type Tokens } from "../api";
 import type { UserProfile } from "../types";
 import { formatIndianPhoneNumber, isValidIndianPhoneNumber } from "../utils/phone";
@@ -28,6 +22,39 @@ export interface SendOtpResult {
 }
 
 let pendingConfirmation: ConfirmationResult | null = null;
+
+type FirebaseAuthModule = typeof import("@react-native-firebase/auth");
+let firebaseModule: FirebaseAuthModule | null = null;
+
+export const SIGN_IN_UNAVAILABLE_MESSAGE =
+  "Sign-in isn't available in this build of the app. Please install the latest version.";
+
+/**
+ * Loads the native Firebase module on first use instead of at app start, so a
+ * binary built without it (e.g. Expo Go, or an iOS build before
+ * GoogleService-Info.plist is added) still opens; only sign-in is unavailable.
+ */
+function firebase(): FirebaseAuthModule {
+  if (firebaseModule) return firebaseModule;
+  try {
+    firebaseModule = require("@react-native-firebase/auth") as FirebaseAuthModule;
+    firebaseModule.getAuth();
+    return firebaseModule;
+  } catch {
+    firebaseModule = null;
+    throw new Error(SIGN_IN_UNAVAILABLE_MESSAGE);
+  }
+}
+
+/** Whether phone sign-in can work in this binary. */
+export function isPhoneSignInAvailable(): boolean {
+  try {
+    firebase();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function friendlyFirebaseError(err: unknown, fallback: string): Error {
   const code = (err as { code?: string } | null)?.code ?? "";
@@ -59,8 +86,10 @@ export async function sendFirebaseOtp(rawPhone: string): Promise<SendOtpResult> 
     throw new Error("Please enter a valid 10-digit Indian mobile number.");
   }
   try {
-    pendingConfirmation = await signInWithPhoneNumber(getAuth(), phoneNumber);
+    const fb = firebase();
+    pendingConfirmation = await fb.signInWithPhoneNumber(fb.getAuth(), phoneNumber);
   } catch (err) {
+    if (err instanceof Error && err.message === SIGN_IN_UNAVAILABLE_MESSAGE) throw err;
     pendingConfirmation = null;
     throw friendlyFirebaseError(err, "Could not send verification code. Please try again.");
   }
@@ -81,7 +110,12 @@ async function exchangeWithBackend(idToken: string): Promise<{ tokens: Tokens; p
     );
   } finally {
     // The NammaPros backend session is the source of truth; drop the Firebase session.
-    await signOut(getAuth()).catch(() => undefined);
+    try {
+      const fb = firebase();
+      await fb.signOut(fb.getAuth());
+    } catch {
+      // Nothing to sign out of.
+    }
   }
   if (!result?.access || !result?.refresh) {
     throw new Error("We couldn't sign you in right now. Please try again in a moment.");
@@ -106,7 +140,7 @@ export async function authenticateWithFirebaseOtp(
   }
 
   let idToken: string | undefined;
-  const alreadySignedIn = getAuth().currentUser;
+  const alreadySignedIn = firebase().getAuth().currentUser;
   if (alreadySignedIn) {
     // Android may have auto-verified the SMS before the user typed it.
     idToken = await alreadySignedIn.getIdToken();
@@ -137,7 +171,13 @@ export function listenForAutoVerification(
   onError: (err: Error) => void
 ): () => void {
   let handled = false;
-  return onAuthStateChanged(getAuth(), (user) => {
+  let fb: FirebaseAuthModule;
+  try {
+    fb = firebase();
+  } catch {
+    return () => undefined;
+  }
+  return fb.onAuthStateChanged(fb.getAuth(), (user) => {
     if (!user || handled) return;
     handled = true;
     pendingConfirmation = null;
