@@ -313,8 +313,8 @@ export function ServicesScreen() {
     return groupServices(selectedCategorySlug, filteredServices);
   }, [selectedCategorySlug, filteredServices]);
 
+  // No separate text-tab row: the "What service do you need?" tiles jump to sections.
   const detailRows = useMemo<DetailRow[]>(() => [
-    { kind: "tabs" },
     ...groups.flatMap((group): DetailRow[] => [
       { kind: "header", group },
       ...group.services.map((service): DetailRow => ({ kind: "service", service, groupKey: group.key })),
@@ -364,7 +364,7 @@ export function ServicesScreen() {
     setActiveGroupKey(key);
     scrollRef.current?.scrollToIndex({
       index: groupIndex,
-      viewOffset: 54,
+      viewOffset: 0,
       animated: true,
     });
   };
@@ -592,7 +592,7 @@ export function ServicesScreen() {
           ref={scrollRef}
           data={detailRows}
           keyExtractor={(item) => item.kind === "tabs" ? "group-tabs" : item.kind === "header" ? `header-${item.group.key}` : `service-${item.service.id}`}
-          stickyHeaderIndices={groups.length > 1 ? [1] : undefined}
+          stickyHeaderIndices={undefined}
           showsVerticalScrollIndicator={false}
           style={styles.content}
           contentContainerStyle={styles.serviceListContent}
@@ -836,11 +836,13 @@ export function ServicesScreen() {
                       pressed && { opacity: 0.7 },
                     ]}
                   >
-                    {tileService ? (
-                      <ServiceImage service={tileService} style={styles.sheetTileArt} />
-                    ) : (
-                      <Image source={currentCategory?.icon} style={styles.sheetTileArt} resizeMode="cover" />
-                    )}
+                    <View style={styles.sheetTileArt}>
+                      {tileService ? (
+                        <ServiceImage service={tileService} style={styles.sheetTileImg} />
+                      ) : (
+                        <Image source={currentCategory?.icon} style={styles.sheetTileImg} resizeMode="cover" />
+                      )}
+                    </View>
                     <Text numberOfLines={2} style={styles.sheetTileText}>
                       {group.label}
                     </Text>
@@ -1250,10 +1252,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   needsTileArt: {
-    width: "100%",
+    width: "72%",
     aspectRatio: 1,
     borderRadius: radii.md,
-    backgroundColor: "#F4EBE3",
+    backgroundColor: colors.surface,
     overflow: "hidden",
     borderWidth: 1,
     borderColor: "#EADFD6",
@@ -1263,7 +1265,7 @@ const styles = StyleSheet.create({
     height: "100%",
   },
   needsTileText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "600",
     color: colors.ink,
     textAlign: "center",
@@ -1398,15 +1400,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   sheetTileArt: {
-    width: "100%",
+    width: "66%",
     aspectRatio: 1,
     borderRadius: radii.md,
-    backgroundColor: "#F4EBE3",
+    overflow: "hidden",
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: "#EADFD6",
   },
+  sheetTileImg: {
+    width: "100%",
+    height: "100%",
+  },
   sheetTileText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "600",
     color: colors.ink,
     textAlign: "center",

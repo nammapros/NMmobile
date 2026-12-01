@@ -12,6 +12,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import {
   BrandAssets,
@@ -93,6 +94,11 @@ export function HomeScreen() {
     setActiveTab("services");
   };
 
+  // Spotlight: exactly one full-width banner visible at a time.
+  const { width: windowWidth } = useWindowDimensions();
+  const spotlightWidth = windowWidth - spacing.lg * 2;
+  const [spotlightIndex, setSpotlightIndex] = useState(0);
+
   const handleSelectCategory = (catSlug: string) => {
     setSelectedCategorySlug(catSlug);
     setSearchQuery("");
@@ -126,10 +132,6 @@ export function HomeScreen() {
     if (popular.length >= 4) return popular.slice(0, 8);
     return services.slice(0, 8);
   }, [services]);
-  const exploreServices = useMemo(() => {
-    const popularIds = new Set(mostBooked.map((service) => service.id));
-    return services.filter((service) => service.is_active !== false && !popularIds.has(service.id)).slice(0, 8);
-  }, [services, mostBooked]);
 
   const showSearchPanel = searchFocused || localSearch.trim().length > 0;
 
@@ -259,7 +261,7 @@ export function HomeScreen() {
         </View>
       </View>
 
-      {/* Home services: nine tiles in a three-column grid */}
+      {/* Home services: six tiles, 2 rows x 3 columns */}
       <View style={styles.categoryGridSection}>
         <CategoryGrid />
       </View>
@@ -388,88 +390,31 @@ export function HomeScreen() {
       )}
 
       {/* ========================================================
-          5. NATIVE SMART PRODUCTS SECTION (MATCHING IMAGE 1)
-          ======================================================== */}
-      <View style={styles.sectionWrap}>
-        <Text style={styles.sectionHeading}>Native Smart Products</Text>
-        <View style={styles.smartProductsRow}>
-          <Pressable
-            onPress={() => handleSelectCategory("appliances")}
-            style={styles.smartProductCard}
-            accessibilityRole="button"
-            accessibilityLabel="Native Water Purifier"
-          >
-            <View style={styles.smartProductCardBox}>
-              <Image
-                source={HomeIconAssets["water-purifier"]}
-                style={styles.smartProductImg}
-                resizeMode="contain"
-                fadeDuration={0}
-              />
-            </View>
-            <Text style={styles.smartProductTitle}>Native Water Purifier</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => handleSelectCategory("electrician")}
-            style={styles.smartProductCard}
-            accessibilityRole="button"
-            accessibilityLabel="Native Smart Locks"
-          >
-            <View style={styles.smartProductCardBox}>
-              <Image
-                source={HomeIconAssets.cctv}
-                style={styles.smartProductImg}
-                resizeMode="contain"
-                fadeDuration={0}
-              />
-            </View>
-            <Text style={styles.smartProductTitle}>Native Smart Locks</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* ========================================================
-          6. REFER & EARN CASHBACK BANNER (FROM PS-MOBILE)
-          ======================================================== */}
-      <View style={styles.sectionWrap}>
-        <Pressable
-          onPress={handleShareApp}
-          style={({ pressed }) => [styles.referCard, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Share NammaPros"
-        >
-          <View style={styles.referCopy}>
-            <Text style={styles.referTitle}>Share NammaPros</Text>
-            <Text style={styles.referText}>
-              Tell friends &amp; family about trusted home services near them
-            </Text>
-            <View style={styles.referButton}>
-              <Ionicons name="share-social" size={15} color={colors.white} />
-              <Text style={styles.referButtonText}>Share App</Text>
-            </View>
-          </View>
-          <View style={styles.referArt}>
-            <Ionicons name="gift" size={42} color={colors.primary} />
-          </View>
-        </Pressable>
-      </View>
-
-      {/* ========================================================
           7. IN THE SPOTLIGHT CAROUSEL (MATCHING IMAGE 2)
           ======================================================== */}
       <View style={styles.sectionWrap}>
         <Text style={styles.sectionHeading}>In the spotlight</Text>
         <ScrollView
           horizontal
+          snapToInterval={spotlightWidth + spacing.md}
+          snapToAlignment="start"
+          decelerationRate="fast"
+          disableIntervalMomentum
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.spotlightScroll}
+          onMomentumScrollEnd={(e) =>
+            setSpotlightIndex(Math.round(e.nativeEvent.contentOffset.x / (spotlightWidth + spacing.md)))
+          }
+          onScroll={(e) =>
+            setSpotlightIndex(Math.round(e.nativeEvent.contentOffset.x / (spotlightWidth + spacing.md)))
+          }
+          scrollEventThrottle={64}
         >
           {SpotlightAssets.map((spot) => (
             <Pressable
               key={spot.key}
               onPress={() => handleSelectCategory(spot.categorySlug)}
-              style={styles.spotlightBannerCard}
+              style={[styles.spotlightBannerCard, { width: spotlightWidth, height: spotlightWidth / SPOTLIGHT_RATIO }]}
               accessibilityRole="button"
               accessibilityLabel={spot.title}
             >
@@ -482,41 +427,14 @@ export function HomeScreen() {
             </Pressable>
           ))}
         </ScrollView>
+        {SpotlightAssets.length > 1 && (
+          <View style={styles.spotlightDots}>
+            {SpotlightAssets.map((spot, i) => (
+              <View key={spot.key} style={[styles.spotlightDot, i === spotlightIndex && styles.spotlightDotActive]} />
+            ))}
+          </View>
+        )}
       </View>
-
-      {exploreServices.length > 0 && <View style={styles.sectionWrap}>
-        <Text style={styles.sectionHeading}>Explore services</Text>
-        <View style={styles.newNoteworthyGrid}>
-          {exploreServices.map((service) => (
-            <Pressable
-              key={service.id}
-              onPress={() => setDetailService(service)}
-              style={({ pressed }) => [
-                styles.noteworthyCard,
-                pressed && styles.noteworthyCardPressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={service.name}
-            >
-              <View style={styles.noteworthyImageWrap}>
-                <ServiceImage
-                  service={service}
-                  style={styles.noteworthyImg}
-                  resizeMode="cover"
-                />
-              </View>
-              <Text style={styles.noteworthyTitle} numberOfLines={2}>
-                {service.name}
-              </Text>
-              <View style={styles.noteworthyBadgeRow}>
-                <Text style={styles.noteworthyBadgeText}>
-                  {service.starting_price_paise != null ? `From ${formatInr(service.starting_price_paise)}` : "View details"}
-                </Text>
-              </View>
-            </Pressable>
-          ))}
-        </View>
-      </View>}
 
       {/* ========================================================
           9. TRUST BANNER: "You call. We fix it right."
@@ -564,14 +482,43 @@ export function HomeScreen() {
           Transparent upfront pricing, background-verified professionals, and our 30-Day Free Rework Guarantee.
         </Text>
       </View>
+
+      {/* ========================================================
+          SHARE NAMMAPROS (end of the Home screen)
+          ======================================================== */}
+      <View style={styles.sectionWrap}>
+        <Pressable
+          onPress={handleShareApp}
+          style={({ pressed }) => [styles.referCard, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Share NammaPros"
+        >
+          <View style={styles.referCopy}>
+            <Text style={styles.referTitle}>Share NammaPros</Text>
+            <Text style={styles.referText}>
+              Tell friends &amp; family about trusted home services near them
+            </Text>
+            <View style={styles.referButton}>
+              <Ionicons name="share-social" size={15} color={colors.white} />
+              <Text style={styles.referButtonText}>Share App</Text>
+            </View>
+          </View>
+          <View style={styles.referArt}>
+            <Ionicons name="gift" size={42} color={colors.primary} />
+          </View>
+        </Pressable>
+      </View>
     </ScrollView>
   );
 }
 
+/** Spotlight artwork is 788 x 442. */
+const SPOTLIGHT_RATIO = 788 / 442;
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F9F6F3",
+    backgroundColor: colors.surface,
   },
   content: {
     paddingBottom: 90,
@@ -1026,9 +973,15 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingVertical: 2,
   },
+  spotlightDots: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: spacing.sm,
+  },
+  spotlightDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#D6CEC6" },
+  spotlightDotActive: { width: 18, backgroundColor: colors.primary },
   spotlightBannerCard: {
-    width: 270,
-    height: 145,
     borderRadius: radii.xl,
     overflow: "hidden",
     backgroundColor: colors.surface,
@@ -1198,10 +1151,10 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.lg,
     marginTop: spacing.xl,
     padding: spacing.md,
-    backgroundColor: "#F4EFEA",
+    backgroundColor: colors.surface,
     borderRadius: radii.lg,
     borderWidth: 1,
-    borderColor: "#E5DDD6",
+    borderColor: colors.border,
     gap: 6,
   },
   promiseHeader: {

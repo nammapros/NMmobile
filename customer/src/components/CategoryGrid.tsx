@@ -86,9 +86,8 @@ const HOME_TILES: CategoryTileDef[] = [
     imageKey: "sofa-repair",
     categorySlug: "sofa",
   },
-  { key: "ac", label: "AC Service & Repair", imageKey: "ac", categorySlug: "ac" },
-  { key: "bathroom", label: "Bathroom Cleaning", imageKey: "bathroom-cleaning", categorySlug: "bathroom-cleaning" },
-  { key: "kitchen", label: "Kitchen Cleaning", imageKey: "kitchen-cleaning", categorySlug: "kitchen-cleaning" },
+  // AC, Bathroom and Kitchen Cleaning are reached through the Home Appliances
+  // and Cleaning & Pest Control popups, keeping Home to a 2 x 3 grid.
 ];
 
 export function CategoryGrid() {
@@ -287,7 +286,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
-    backgroundColor: "#F6F4F2",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
     borderRadius: radii.lg,
   },
   tileImage: {
@@ -395,7 +396,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
-    backgroundColor: "#F6F4F2",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
     borderRadius: radii.md,
   },
   applianceSubTileImageBox: {
