@@ -22,7 +22,7 @@ import {
 import { formatInr } from "../components/ServiceCard";
 import { CategoryGrid } from "../components/CategoryGrid";
 import { ServiceImage } from "../components/ServiceImage";
-import { Image as ExpoImage } from "expo-image";
+import { HomePromoVideo } from "../components/HomePromoVideo";
 import { useApp } from "../state/AppContext";
 import { bookingStatusLabel, isClosedBooking } from "../utils/bookingStatus";
 import { formatSlotDayLong, formatSlotTime } from "../utils/checkout";
@@ -279,13 +279,7 @@ export function HomeScreen() {
         accessibilityRole="button"
         accessibilityLabel="Full house cleaning"
       >
-        <ExpoImage
-          source={HOME_TOP_BANNER}
-          style={styles.spotlightBannerImg}
-          contentFit="cover"
-          autoplay
-          transition={0}
-        />
+        <HomePromoVideo active={activeTab === "home"} style={styles.spotlightBannerImg} />
       </Pressable>
 
       {/* Home services: six tiles, 2 rows x 3 columns */}
@@ -541,12 +535,6 @@ export function HomeScreen() {
     </ScrollView>
   );
 }
-
-/**
- * Banner shown under the search bar. Rendered with expo-image so an animated
- * WebP/GIF dropped in at this path plays on Android and iOS.
- */
-const HOME_TOP_BANNER = require("../../assets/images/promo/home-top-banner.webp");
 
 /** Spotlight banners that open a Home choice popup (Home grid tile key) instead of a page. */
 const SPOTLIGHT_TO_POPUP: Record<string, string> = {
