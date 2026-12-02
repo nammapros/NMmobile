@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Keyboard,
   Linking,
   Modal,
   Platform,
@@ -13,9 +14,11 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import * as Location from "expo-location";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError } from "../api";
 import { getServiceListImage } from "../assets";
 import { RazorpayCheckout, type RazorpayOrder, type RazorpaySuccess } from "../components/RazorpayCheckout";
@@ -24,7 +27,7 @@ import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { LEGAL } from "../config";
 import { MAX_ITEM_QUANTITY, useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
-import type { Address, Booking, Hold, Quote, Slot } from "../types";
+import type { Address, Booking, Hold, Quote, ResolvedLocation, Slot } from "../types";
 import { displayIndianPhoneNumber } from "../utils/phone";
 import { groupSlotsByDay, formatSlotTime, formatSlotDayLong, newIdempotencyKey } from "../utils/checkout";
 
@@ -85,6 +88,30 @@ export function CartModal() {
   const [addrLocality, setAddrLocality] = useState("");
   const [addrLandmark, setAddrLandmark] = useState("");
   const [addrPincode, setAddrPincode] = useState("");
+  // Address detected from GPS in this form (coordinates are saved with the address).
+  const [gpsLocation, setGpsLocation] = useState<ResolvedLocation | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locateError, setLocateError] = useState<string | null>(null);
+
+  // Keyboard: the address panel moves to the top so its fields stay visible.
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  useEffect(() => {
+    const showEvt = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const show = Keyboard.addListener(showEvt, (e) => setKeyboardHeight(e.endCoordinates?.height ?? 0));
+    const hide = Keyboard.addListener(hideEvt, () => setKeyboardHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  const keyboardOpen = keyboardHeight > 0;
+  // Space for the form between the panel header and the keyboard.
+  const addressFormMaxHeight = keyboardOpen
+    ? Math.max(160, windowHeight - keyboardHeight - insets.top - 140)
+    : 420;
 
   // Confirm + payment
   const idempotencyKey = useRef<string>(newIdempotencyKey());
@@ -174,7 +201,40 @@ export function CartModal() {
     setAddrStreet(loc?.street || "");
     setAddrLocality(loc?.locality || "");
     setAddrPincode(loc?.postal_code || selectedPincode || "");
+    setGpsLocation(null);
+    setLocateError(null);
     setShowAddAddressForm(true);
+  };
+
+  /** Fills the form from the phone's GPS via the backend's Google Maps reverse geocoding. */
+  const handleUseCurrentLocation = async () => {
+    setLocating(true);
+    setLocateError(null);
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (perm.status !== "granted") {
+        setLocateError("Allow location access to fill your address automatically, or type it below.");
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      const loc = await api.locationReverseGeocode(pos.coords.latitude, pos.coords.longitude);
+      setGpsLocation({
+        ...loc,
+        latitude: loc.latitude ?? pos.coords.latitude,
+        longitude: loc.longitude ?? pos.coords.longitude,
+      });
+      if (loc.house_flat) setAddrHouse(loc.house_flat);
+      if (loc.street) setAddrStreet(loc.street);
+      if (loc.locality) setAddrLocality(loc.locality);
+      if (loc.postal_code) setAddrPincode(loc.postal_code);
+      if (loc.city && loc.city.toLowerCase() !== selectedCity.toLowerCase()) {
+        setLocateError(`This location is in ${loc.city}. NammaPros serves Chennai and Coimbatore.`);
+      }
+    } catch (err) {
+      setLocateError(errorMessage(err, "Couldn't detect your location. Please type your address."));
+    } finally {
+      setLocating(false);
+    }
   };
 
   const handleCreateNewAddress = async () => {
@@ -201,9 +261,11 @@ export function CartModal() {
         postal_code: pin,
         ...(addrLandmark.trim() ? { landmark: addrLandmark.trim() } : {}),
         // Map coordinates help dispatch, but only when the PIN still matches the searched place.
-        ...(selectedLocation?.latitude != null && selectedLocation.postal_code === pin
-          ? { latitude: selectedLocation.latitude, longitude: selectedLocation.longitude }
-          : {}),
+        ...(gpsLocation?.latitude != null && gpsLocation.postal_code === pin
+          ? { latitude: gpsLocation.latitude, longitude: gpsLocation.longitude }
+          : selectedLocation?.latitude != null && selectedLocation.postal_code === pin
+            ? { latitude: selectedLocation.latitude, longitude: selectedLocation.longitude }
+            : {}),
         is_default: savedAddresses.length === 0,
       });
       addSavedAddress(created);
@@ -685,8 +747,13 @@ export function CartModal() {
 
               {/* Address picker */}
               {Boolean(showAddressPicker) && (
-                <View style={styles.addressModalBackdrop}>
-                  <View style={styles.addressModalBox}>
+                <View
+                  style={[
+                    styles.addressModalBackdrop,
+                    keyboardOpen && { justifyContent: "flex-start", paddingTop: insets.top + spacing.md },
+                  ]}
+                >
+                  <View style={[styles.addressModalBox, keyboardOpen && styles.addressModalBoxTop]}>
                     <View style={styles.addressModalHeader}>
                       <Text style={styles.addressModalTitle}>
                         {showAddAddressForm ? "Add address" : "Select Address"}
@@ -739,8 +806,25 @@ export function CartModal() {
                         </Pressable>
                       </>
                     ) : (
-                      <ScrollView style={{ maxHeight: 420 }} keyboardShouldPersistTaps="handled">
+                      <ScrollView style={{ maxHeight: addressFormMaxHeight }} keyboardShouldPersistTaps="handled">
                         <View style={{ marginTop: 10, gap: 8 }}>
+                          <Pressable
+                            onPress={handleUseCurrentLocation}
+                            disabled={locating}
+                            style={[styles.useLocationBtn, locating && { opacity: 0.6 }]}
+                            accessibilityRole="button"
+                            accessibilityLabel="Use my current location"
+                          >
+                            {locating ? (
+                              <ActivityIndicator size="small" color={colors.primary} />
+                            ) : (
+                              <Ionicons name="locate" size={18} color={colors.primary} />
+                            )}
+                            <Text style={styles.useLocationText}>
+                              {locating ? "Detecting your address…" : "Use my current location"}
+                            </Text>
+                          </Pressable>
+                          {Boolean(locateError) && <Text style={extra.note}>{locateError}</Text>}
                           <TextInput placeholder="Contact name" placeholderTextColor={colors.subtle} value={addrName} onChangeText={setAddrName} style={styles.newAddrInput} autoComplete="name" />
                           <TextInput placeholder="House / Flat no." placeholderTextColor={colors.subtle} value={addrHouse} onChangeText={setAddrHouse} style={styles.newAddrInput} />
                           <TextInput placeholder="Street" placeholderTextColor={colors.subtle} value={addrStreet} onChangeText={setAddrStreet} style={styles.newAddrInput} />
@@ -1720,6 +1804,26 @@ const styles = StyleSheet.create({
     bottom: 0,
     backgroundColor: "rgba(0, 0, 0, 0.4)",
     justifyContent: "flex-end",
+  },
+  addressModalBoxTop: {
+    marginHorizontal: spacing.sm,
+    borderRadius: radii.xl,
+  },
+  useLocationBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryLight,
+  },
+  useLocationText: {
+    color: colors.primary,
+    fontWeight: "700",
+    fontSize: 14,
   },
   addressModalBox: {
     backgroundColor: colors.surface,

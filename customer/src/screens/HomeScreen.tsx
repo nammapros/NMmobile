@@ -557,7 +557,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   content: {
-    paddingBottom: 90,
+    // Small end margin only: the floating cart bar no longer shows on Home.
+    paddingBottom: spacing.lg,
   },
   pressed: {
     opacity: 0.75,
