@@ -22,6 +22,7 @@ import {
 import { formatInr } from "../components/ServiceCard";
 import { CategoryGrid } from "../components/CategoryGrid";
 import { ServiceImage } from "../components/ServiceImage";
+import { Image as ExpoImage } from "expo-image";
 import { useApp } from "../state/AppContext";
 import { bookingStatusLabel, isClosedBooking } from "../utils/bookingStatus";
 import { formatSlotDayLong, formatSlotTime } from "../utils/checkout";
@@ -269,20 +270,21 @@ export function HomeScreen() {
 
       {/* Promo banner directly below the search bar */}
       <Pressable
-        onPress={() => handleSelectCategory("bathroom-cleaning")}
+        onPress={() => handleSelectCategory("full-house-cleaning")}
         style={({ pressed }) => [
           styles.searchPromoBanner,
           { width: spotlightWidth, height: spotlightWidth / SPOTLIGHT_RATIO },
           pressed && styles.pressed,
         ]}
         accessibilityRole="button"
-        accessibilityLabel="Bathroom cleaning service. Book now"
+        accessibilityLabel="Full house cleaning"
       >
-        <Image
-          source={BATHROOM_PROMO_BANNER}
+        <ExpoImage
+          source={HOME_TOP_BANNER}
           style={styles.spotlightBannerImg}
-          resizeMode="cover"
-          fadeDuration={0}
+          contentFit="cover"
+          autoplay
+          transition={0}
         />
       </Pressable>
 
@@ -540,8 +542,11 @@ export function HomeScreen() {
   );
 }
 
-/** Banner shown under the search bar (same artwork as the bathroom Spotlight). */
-const BATHROOM_PROMO_BANNER = require("../../assets/images/spotlight/bathroom-cleaning.webp");
+/**
+ * Banner shown under the search bar. Rendered with expo-image so an animated
+ * WebP/GIF dropped in at this path plays on Android and iOS.
+ */
+const HOME_TOP_BANNER = require("../../assets/images/promo/home-top-banner.webp");
 
 /** Spotlight banners that open a Home choice popup (Home grid tile key) instead of a page. */
 const SPOTLIGHT_TO_POPUP: Record<string, string> = {
