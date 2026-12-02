@@ -58,6 +58,10 @@ interface AppContextType {
   cartTotalPaise: number;
   cartItemCount: number;
 
+  /** Asks the Home category grid to open one of its choice popups (by tile key). */
+  homeSheetRequest: string | null;
+  openHomeSheet: (tileKey: string | null) => void;
+
   // Selected Service for modal view
   detailService: Service | null;
   setDetailService: (service: Service | null) => void;
@@ -125,6 +129,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [detailService, setDetailService] = useState<Service | null>(null);
+  const [homeSheetRequest, openHomeSheet] = useState<string | null>(null);
 
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
@@ -343,6 +348,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         cartItemCount,
         detailService,
         setDetailService,
+        homeSheetRequest,
+        openHomeSheet,
         isCartOpen,
         setIsCartOpen,
         isAuthOpen,

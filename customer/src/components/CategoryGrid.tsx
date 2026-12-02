@@ -93,9 +93,18 @@ const HOME_TILES: CategoryTileDef[] = [
 export function CategoryGrid() {
   const { width: screenWidth } = useWindowDimensions();
   const compact = screenWidth < 360;
-  const { activeTab, catalog, setActiveTab, setSelectedCategorySlug, setSearchQuery } = useApp();
+  const { activeTab, catalog, setActiveTab, setSelectedCategorySlug, setSearchQuery, homeSheetRequest, openHomeSheet } =
+    useApp();
   const [activeSheetTile, setActiveSheetTile] = useState<CategoryTileDef | null>(null);
   const isApplianceSheet = activeSheetTile?.key === "appliances";
+
+  // Another part of Home (e.g. a Spotlight banner) asked for a popup to open.
+  useEffect(() => {
+    if (!homeSheetRequest) return;
+    const tile = HOME_TILES.find((t) => t.key === homeSheetRequest && t.subs);
+    if (tile) setActiveSheetTile(tile);
+    openHomeSheet(null);
+  }, [homeSheetRequest, openHomeSheet]);
   // The sheet is drawn edge-to-edge, so keep its content above the system
   // navigation / gesture bar (otherwise the last row hides behind it).
   const insets = useSafeAreaInsets();
@@ -386,24 +395,21 @@ const styles = StyleSheet.create({
     opacity: 0.65,
     transform: [{ scale: 0.95 }],
   },
+  // Popup choice icons match the Home grid: icon only, no box or border.
   subTileImageBox: {
-    width: "100%",
-    maxWidth: 100,
+    width: "62%",
+    maxWidth: 68,
     aspectRatio: 1,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    borderRadius: radii.md,
   },
   applianceSubTileImageBox: {
-    maxWidth: 64,
+    maxWidth: 56,
   },
   subTileImage: {
-    width: "86%",
-    height: "86%",
+    width: "100%",
+    height: "100%",
   },
   subTileLabel: {
     fontSize: 12,

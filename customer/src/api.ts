@@ -6,6 +6,7 @@ import type {
   Address,
   LocationSuggestion,
   ResolvedLocation,
+  ServiceReviewPage,
   Booking,
   CatalogResponse,
   Hold,
@@ -384,6 +385,12 @@ export const api = {
     serviceDetailCache.set(cacheKey, { data, timestamp: Date.now() });
     return data;
   },
+
+  /** Newest customer reviews for a service (public; id or slug). */
+  serviceReviews: async (serviceIdOrSlug: string, pageSize = 10): Promise<ServiceReviewPage> =>
+    request<ServiceReviewPage>(
+      `/services/${encodeURIComponent(serviceIdOrSlug)}/reviews/?page=1&page_size=${pageSize}`
+    ),
 
   publicSlots: async (params: {
     package_id?: string;

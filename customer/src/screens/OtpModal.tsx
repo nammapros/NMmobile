@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -28,6 +29,19 @@ import { colors, radii, spacing } from "../theme";
 
 export function OtpModal() {
   const insets = useSafeAreaInsets();
+
+  // Track the keyboard so the sheet can sit at the top of the screen while typing.
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const showEvt = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const show = Keyboard.addListener(showEvt, () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener(hideEvt, () => setKeyboardOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const { isAuthOpen, setIsAuthOpen, signIn } = useApp();
 
   const [step, setStep] = useState<"phone" | "otp">("phone");
@@ -159,11 +173,17 @@ export function OtpModal() {
       visible={isAuthOpen}
       animationType="slide"
       transparent
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={() => setIsAuthOpen(false)}
     >
+      {/* While typing, the sheet moves to the top so the keyboard never covers the inputs. */}
       <KeyboardAvoidingView
-        style={styles.modalOverlay}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={[
+          styles.modalOverlay,
+          keyboardOpen && { justifyContent: "flex-start", paddingTop: insets.top + spacing.md },
+        ]}
+        behavior={undefined}
       >
         <Pressable style={styles.backdrop} onPress={() => setIsAuthOpen(false)} />
 
@@ -175,7 +195,12 @@ export function OtpModal() {
               setIsAuthOpen(false);
             }
           }}
-          style={[styles.sheetContainer, { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg }]}
+          style={[
+            styles.sheetContainer,
+            keyboardOpen
+              ? styles.sheetContainerTop
+              : { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
+          ]}
         >
           {/* Top Handle Bar */}
           <View style={styles.handleBar} />
@@ -352,6 +377,13 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
+  },
+  sheetContainerTop: {
+    marginHorizontal: spacing.sm,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    paddingBottom: spacing.lg,
   },
   sheetContainer: {
     backgroundColor: colors.surface,

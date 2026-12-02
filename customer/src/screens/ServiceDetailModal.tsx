@@ -18,7 +18,7 @@ import { ServiceImage } from "../components/ServiceImage";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
-import type { Package, Service } from "../types";
+import type { Package, Service, ServiceReviewPage } from "../types";
 
 function cleanHtmlText(html?: string): string[] {
   if (!html) return [];
@@ -55,6 +55,25 @@ export function ServiceDetailModal() {
   const [loadingLive, setLoadingLive] = useState(false);
   const [selectedPkgIndex, setSelectedPkgIndex] = useState(0);
   const [expandedFaqIndex, setExpandedFaqIndex] = useState<number | null>(null);
+  const [reviewPage, setReviewPage] = useState<ServiceReviewPage | null>(null);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+
+  // Newest 10 customer reviews for this service, straight from the backend.
+  useEffect(() => {
+    const key = detailService?.id || detailService?.slug;
+    setReviewPage(null);
+    if (!key) return;
+    let active = true;
+    setReviewsLoading(true);
+    api
+      .serviceReviews(key, 10)
+      .then((res) => active && setReviewPage(res))
+      .catch(() => active && setReviewPage(null))
+      .finally(() => active && setReviewsLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [detailService?.id, detailService?.slug]);
   const insets = useSafeAreaInsets();
   const topInset = Math.max(insets.top, Platform.OS === "android" ? StatusBar.currentHeight || 0 : 0);
 
@@ -103,8 +122,10 @@ export function ServiceDetailModal() {
       currentService.starting_discount_percent ??
       Math.round(((mrpPaise! - pricePaise!) / mrpPaise!) * 100)
     : null;
-  const ratingAvg = currentService.average_rating ?? currentService.rating_avg ?? null;
-  const reviewCount = currentService.review_count ?? 0;
+  const ratingAvg =
+    reviewPage?.average_rating ?? currentService.average_rating ?? currentService.rating_avg ?? null;
+  const reviewCount = reviewPage?.review_count ?? currentService.review_count ?? 0;
+  const reviews = reviewPage?.results ?? [];
 
   const cartItem = activePkg
     ? cartItems.find((item) => item.service.id === detailService.id && item.pkg.id === activePkg.id)
@@ -409,6 +430,56 @@ export function ServiceDetailModal() {
               </View>
             )}
 
+            {/* Customer reviews (newest 10 from the backend) */}
+            {(reviewsLoading || reviews.length > 0) && (
+              <View style={styles.sectionCard}>
+                <View style={styles.sectionHeaderRow}>
+                  <Ionicons name="star" size={18} color={colors.gold} />
+                  <Text style={styles.sectionCardTitle}>
+                    Customer Reviews
+                    {ratingAvg != null && reviewCount > 0
+                      ? ` · ${Number(ratingAvg).toFixed(1)} (${reviewCount})`
+                      : ""}
+                  </Text>
+                </View>
+                {reviewsLoading && reviews.length === 0 ? (
+                  <ActivityIndicator color={colors.primary} style={{ paddingVertical: spacing.md }} />
+                ) : (
+                  reviews.map((r, idx) => (
+                    <View key={r.id} style={[reviewStyles.item, idx > 0 && reviewStyles.divider]}>
+                      <View style={reviewStyles.headRow}>
+                        <View style={reviewStyles.avatar}>
+                          <Text style={reviewStyles.avatarText}>
+                            {(r.customer_name || "C").trim().charAt(0).toUpperCase()}
+                          </Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={reviewStyles.name} numberOfLines={1}>
+                            {r.customer_name || "Customer"}
+                          </Text>
+                          <Text style={reviewStyles.meta} numberOfLines={1}>
+                            {[r.area, formatReviewDate(r.created_at)].filter(Boolean).join(" · ")}
+                          </Text>
+                        </View>
+                        <View style={reviewStyles.ratingPill}>
+                          <Ionicons name="star" size={11} color={colors.white} />
+                          <Text style={reviewStyles.ratingPillText}>{r.rating}</Text>
+                        </View>
+                      </View>
+                      {Boolean(r.comment) && <Text style={reviewStyles.comment}>{r.comment}</Text>}
+                      {Boolean(r.tags && r.tags.length > 0) && (
+                        <View style={reviewStyles.tagsRow}>
+                          {(r.tags ?? []).slice(0, 4).map((t) => (
+                            <Text key={t} style={reviewStyles.tag}>{t}</Text>
+                          ))}
+                        </View>
+                      )}
+                    </View>
+                  ))
+                )}
+              </View>
+            )}
+
             {/* Trust & Guarantee Callout */}
             <View style={styles.guaranteeCallout}>
               <View style={styles.guaranteeIconCircle}>
@@ -475,6 +546,50 @@ export function ServiceDetailModal() {
     </Modal>
   );
 }
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function formatReviewDate(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+const reviewStyles = StyleSheet.create({
+  item: { paddingVertical: spacing.md, gap: 6 },
+  divider: { borderTopWidth: 1, borderTopColor: colors.borderLight },
+  headRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  avatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: { color: colors.primary, fontWeight: "800", fontSize: 14 },
+  name: { fontSize: 14, fontWeight: "700", color: colors.ink },
+  meta: { fontSize: 12, color: colors.muted, marginTop: 1 },
+  ratingPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "#16A34A",
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  ratingPillText: { color: colors.white, fontWeight: "800", fontSize: 12 },
+  comment: { fontSize: 13.5, color: colors.inkSecondary, lineHeight: 19 },
+  tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  tag: {
+    fontSize: 11,
+    color: colors.primary,
+    backgroundColor: colors.primaryLight,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    overflow: "hidden",
+  },
+});
 
 const styles = StyleSheet.create({
   safeArea: {

@@ -83,7 +83,8 @@ function MainNavigator() {
         </View>
 
         {/* Floating Cart Bar (appears when items in cart) */}
-        {Boolean(cartItemCount > 0) && (
+        {/* The Services tab has its own cart bar, so the global one is hidden there. */}
+        {Boolean(cartItemCount > 0 && activeTab !== "services") && (
           <Pressable
             onPress={() => setIsCartOpen(true)}
             style={styles.floatingCart}

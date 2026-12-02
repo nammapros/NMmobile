@@ -66,6 +66,7 @@ export function HomeScreen() {
     updateQuantity,
     setIsCartOpen,
     activeTab,
+    openHomeSheet,
   } = useApp();
 
   const [hintIndex, setHintIndex] = useState(0);
@@ -351,7 +352,10 @@ export function HomeScreen() {
           {SpotlightAssets.map((spot) => (
             <Pressable
               key={spot.key}
-              onPress={() => handleSelectCategory(spot.categorySlug)}
+              onPress={() =>
+                // Banners for a multi-service group open that group's choice popup.
+                SPOTLIGHT_TO_POPUP[spot.key] ? openHomeSheet(SPOTLIGHT_TO_POPUP[spot.key]) : handleSelectCategory(spot.categorySlug)
+              }
               style={[styles.spotlightBannerCard, { width: spotlightWidth, height: spotlightWidth / SPOTLIGHT_RATIO }]}
               accessibilityRole="button"
               accessibilityLabel={spot.title}
@@ -538,6 +542,11 @@ export function HomeScreen() {
 
 /** Banner shown under the search bar (same artwork as the bathroom Spotlight). */
 const BATHROOM_PROMO_BANNER = require("../../assets/images/spotlight/bathroom-cleaning.webp");
+
+/** Spotlight banners that open a Home choice popup (Home grid tile key) instead of a page. */
+const SPOTLIGHT_TO_POPUP: Record<string, string> = {
+  handyman: "handyman", // Electrician, Plumber & Carpenter
+};
 
 /** Spotlight artwork is 788 x 442. */
 const SPOTLIGHT_RATIO = 788 / 442;

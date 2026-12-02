@@ -272,3 +272,25 @@ export interface ResolvedLocation {
   latitude: number | null;
   longitude: number | null;
 }
+
+/** One customer review from /services/{id}/reviews/. */
+export interface ServiceReview {
+  id: string;
+  rating: number;
+  comment: string;
+  tags?: string[];
+  photo_url?: string | null;
+  customer_name: string;
+  area?: string;
+  technician_name?: string;
+  created_at: string;
+}
+
+/** Review summary + newest reviews for one service. */
+export interface ServiceReviewPage {
+  average_rating: number | null;
+  review_count: number;
+  count: number;
+  next: string | null;
+  results: ServiceReview[];
+}

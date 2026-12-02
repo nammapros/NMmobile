@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   BackHandler,
+  Share,
   FlatList,
   Image,
   Modal,
@@ -335,6 +336,13 @@ export function ServicesScreen() {
     setLocalSearch("");
   };
 
+  const handleShare = () => {
+    const name = selectedCategorySlug && currentCategory ? currentCategory.label : "home services";
+    Share.share({
+      message: `Book ${name} with NammaPros: https://nammapros.com/services`,
+    }).catch(() => undefined);
+  };
+
   const handleBack = () => {
     if (isSearchActive || localSearch.length > 0) {
       setIsSearchActive(false);
@@ -384,24 +392,30 @@ export function ServicesScreen() {
           <Ionicons name="arrow-back" size={22} color={colors.ink} />
         </Pressable>
 
-        <Text style={styles.headerTitle}>
+        <Text style={styles.headerTitle} numberOfLines={1}>
           {selectedCategorySlug && currentCategory
             ? currentCategory.label
             : "All Services"}
         </Text>
 
-        <Pressable
-          onPress={() => setIsSearchActive((prev) => !prev)}
-          style={styles.headerBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Search"
-        >
-          <Ionicons
-            name={isSearchActive ? "close" : "search"}
-            size={20}
-            color={colors.ink}
-          />
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => setIsSearchActive((prev) => !prev)}
+            style={styles.headerCircleBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Search"
+          >
+            <Ionicons name={isSearchActive ? "close" : "search"} size={20} color={colors.ink} />
+          </Pressable>
+          <Pressable
+            onPress={handleShare}
+            style={styles.headerCircleBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Share"
+          >
+            <Ionicons name="share-social-outline" size={20} color={colors.ink} />
+          </Pressable>
+        </View>
       </View>
 
       {/* Expandable Search Input */}
@@ -759,46 +773,35 @@ export function ServicesScreen() {
           ======================================================== */}
       {Boolean(selectedCategorySlug && !debouncedQuery && !isSearchActive) && (
         <View style={styles.floatingBottomWrap} pointerEvents="box-none">
-          {cartItemCount > 0 ? (
+          {groups.length > 1 && (
+            <Pressable
+              onPress={() => setMenuOpen(true)}
+              style={[styles.floatingMenuPill, cartItemCount > 0 && styles.floatingMenuPillAboveBar]}
+              accessibilityRole="button"
+              accessibilityLabel="Open section menu"
+            >
+              <Ionicons name="menu" size={20} color={colors.white} />
+              <Text style={styles.floatingMenuPillText}>Menu</Text>
+            </Pressable>
+          )}
+          {cartItemCount > 0 && (
             <View style={styles.bottomCartBar}>
-              {groups.length > 1 && (
-                <Pressable
-                  onPress={() => setMenuOpen(true)}
-                  style={styles.menuPill}
-                  accessibilityRole="button"
-                  accessibilityLabel="Open section menu"
-                >
-                  <Ionicons name="menu" size={16} color={colors.white} />
-                  <Text style={styles.menuPillText}>Menu</Text>
-                </Pressable>
-              )}
               <View style={styles.cartInfo}>
-                <Text style={styles.cartPriceText}>{formatInr(cartTotalPaise)}</Text>
                 <Text style={styles.cartCountText}>
-                  {cartItemCount === 1 ? "1 item" : `${cartItemCount} items`}
+                  {cartItemCount === 1 ? "1 item added" : `${cartItemCount} items added`}
                 </Text>
+                {cartTotalPaise > 0 && <Text style={styles.cartPriceText}>{formatInr(cartTotalPaise)}</Text>}
               </View>
               <Pressable
                 onPress={() => setIsCartOpen(true)}
                 style={styles.viewCartButton}
                 accessibilityRole="button"
-                accessibilityLabel="View Cart"
+                accessibilityLabel="View cart"
               >
-                <Text style={styles.viewCartButtonText}>View Cart</Text>
-                <Ionicons name="arrow-forward" size={15} color={colors.white} />
+                <Text style={styles.viewCartButtonText}>View cart</Text>
               </Pressable>
             </View>
-          ) : groups.length > 1 ? (
-            <Pressable
-              onPress={() => setMenuOpen(true)}
-              style={styles.floatingMenuPill}
-              accessibilityRole="button"
-              accessibilityLabel="Open section menu"
-            >
-              <Ionicons name="menu" size={18} color={colors.white} />
-              <Text style={styles.floatingMenuPillText}>Menu</Text>
-            </Pressable>
-          ) : null}
+          )}
         </View>
       )}
 
@@ -865,13 +868,30 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: 10,
+    paddingVertical: spacing.sm,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderLight,
-    height: 52,
+    minHeight: 64,
+  },
+  headerActions: {
+    flexDirection: "row",
+    gap: spacing.sm,
+  },
+  headerCircleBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surface,
+  },
+  floatingMenuPillAboveBar: {
+    marginBottom: spacing.md,
   },
   headerBtn: {
     width: 36,
@@ -880,7 +900,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   headerTitle: {
-    fontSize: 16,
+    flex: 1,
+    fontSize: 20,
     fontWeight: "700",
     color: colors.ink,
   },
@@ -963,7 +984,7 @@ const styles = StyleSheet.create({
 
   // Category Hero
   serviceListContent: {
-    paddingBottom: 160,
+    paddingBottom: 190, // clears the floating Menu pill + cart bar
   },
   categoryHeroWrapper: {
     backgroundColor: colors.canvas,
@@ -1078,8 +1099,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   groupHeaderTitle: {
-    fontSize: 18,
-    fontWeight: "800",
+    fontSize: 20,
+    fontWeight: "600",
     color: colors.ink,
     letterSpacing: -0.2,
   },
@@ -1252,7 +1273,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   needsTileArt: {
-    width: "72%",
+    width: "58%",
     aspectRatio: 1,
     borderRadius: radii.md,
     backgroundColor: colors.surface,
@@ -1277,27 +1298,27 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: Platform.OS === "ios" ? 24 : 16,
+    bottom: 0,
     alignItems: "center",
-    paddingHorizontal: spacing.md,
   },
   floatingMenuPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    gap: 8,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    marginBottom: Platform.OS === "ios" ? 24 : 16,
     borderRadius: radii.pill,
     backgroundColor: colors.ink,
     shadowColor: colors.ink,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
-    shadowRadius: 6,
+    shadowRadius: 8,
     elevation: 6,
   },
   floatingMenuPillText: {
     color: colors.white,
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: "700",
   },
   bottomCartBar: {
@@ -1306,17 +1327,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    shadowColor: colors.ink,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 8,
-    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
+    gap: spacing.md,
   },
   menuPill: {
     flexDirection: "row",
@@ -1337,27 +1352,28 @@ const styles = StyleSheet.create({
     paddingLeft: 4,
   },
   cartPriceText: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: colors.ink,
+    fontSize: 13,
+    fontWeight: "500",
+    color: colors.muted,
+    marginTop: 2,
   },
   cartCountText: {
-    fontSize: 11,
-    color: colors.muted,
-    fontWeight: "500",
+    fontSize: 16,
+    color: colors.ink,
+    fontWeight: "600",
   },
   viewCartButton: {
-    flexDirection: "row",
+    minWidth: 160,
+    height: 50,
     alignItems: "center",
-    gap: 4,
+    justifyContent: "center",
     backgroundColor: colors.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: spacing.xl,
     borderRadius: radii.md,
   },
   viewCartButtonText: {
     color: colors.white,
-    fontSize: 13,
+    fontSize: 16,
     fontWeight: "700",
   },
 
