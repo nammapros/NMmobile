@@ -71,50 +71,42 @@ export function groupServices(
     .filter((g) => g.services.length > 0);
 }
 
-function matchesCategory(s: Service, targetSlug: string): boolean {
-  const target = targetSlug.toLowerCase().trim();
-  const cat = (s.category || "").toLowerCase().trim();
-  const slug = (s.slug || "").toLowerCase().trim();
-  if (target === "all") return true;
+/** Categories shown together under one combined tile. */
+const CATEGORY_GROUPS: Record<string, string[]> = {
+  appliances: [
+    "washing-machine",
+    "refrigerator",
+    "tv",
+    "geyser",
+    "microwave-oven",
+    "dishwasher",
+    "chimney",
+    "water-purifier",
+    "cctv",
+  ],
+  cleaning: ["full-house-cleaning", "kitchen-cleaning", "bathroom-cleaning", "cleaning"],
+};
+CATEGORY_GROUPS["appliance-services"] = CATEGORY_GROUPS.appliances;
+CATEGORY_GROUPS["deep-cleaning"] = CATEGORY_GROUPS.cleaning;
 
-  if (target === "ac" || target === "air-conditioning") {
-    // Category only: slug matching pulled in carpenter services such as
-    // "carpenter-window-curtain-window-ac-frame-installation".
-    if (cat) return cat === "ac" || cat === "air-conditioning";
-    return slug === "ac" || slug.startsWith("ac-") || slug.includes("foam-jet") || slug.includes("general-ac");
-  }
+/** Other names the app uses for a backend category slug. */
+const CATEGORY_ALIASES: Record<string, string> = {
+  "air-conditioning": "ac",
+  "sofa-repair": "sofa",
+};
 
-  if (target === "appliances" || target === "appliance-services") {
-    return [
-      "washing-machine",
-      "refrigerator",
-      "tv",
-      "geyser",
-      "microwave-oven",
-      "dishwasher",
-      "chimney",
-      "water-purifier",
-      "cctv",
-    ].some((c) => cat === c || slug.startsWith(c));
-  }
-
-  if (target === "cleaning" || target === "deep-cleaning") {
-    return [
-      "full-house-cleaning",
-      "kitchen-cleaning",
-      "bathroom-cleaning",
-      "cleaning",
-    ].some((c) => cat === c || slug.startsWith(c));
-  }
-
-  return (
-    cat === target ||
-    cat.replace(/-/g, "") === target.replace(/-/g, "") ||
-    slug === target ||
-    slug.startsWith(`${target}-`) ||
-    slug.includes(`-${target}-`) ||
-    slug.endsWith(`-${target}`)
-  );
+/**
+ * A service belongs to a category only by its backend category, never by words
+ * in its slug: slugs such as "carpenter-window-curtain-window-ac-frame-installation"
+ * or an electrician's "tv-installation" would otherwise appear under AC or TV.
+ */
+export function matchesCategory(s: Service, targetSlug: string): boolean {
+  const raw = targetSlug.toLowerCase().trim();
+  if (raw === "all") return true;
+  const target = CATEGORY_ALIASES[raw] ?? raw;
+  const cat = (CATEGORY_ALIASES[(s.category || "").toLowerCase().trim()] ?? (s.category || "")).toLowerCase().trim();
+  const group = CATEGORY_GROUPS[target];
+  return group ? group.includes(cat) : cat === target;
 }
 
 interface CategoryMeta {

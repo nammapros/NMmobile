@@ -16,8 +16,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Constants from "expo-constants";
-import { api, CLOUD_RUN_URL_1, CLOUD_RUN_URL_2 } from "../api";
-import { IS_DEV_BUILD, LEGAL, SUPPORT } from "../config";
+import { LEGAL, SUPPORT } from "../config";
 import { displayIndianPhoneNumber } from "../utils/phone";
 import { AddressFormModal } from "../components/AddressFormModal";
 import { InAppPageModal, type InAppPage } from "../components/InAppPageModal";
@@ -32,8 +31,6 @@ export function AccountScreen() {
     user,
     signIn,
     signOut,
-    currentApiUrl,
-    changeApiUrl,
     selectedCity,
     selectedPincode,
     setIsLocationModalOpen,
@@ -48,13 +45,7 @@ export function AccountScreen() {
   } = useApp();
 
   const [showAddressesModal, setShowAddressesModal] = useState(false);
-  const [showBackendModal, setShowBackendModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
-
-  // Developer ping state
-  const [pingLatency, setPingLatency] = useState<number | null>(null);
-  const [testingPing, setTestingPing] = useState(false);
-  const [customUrlInput, setCustomUrlInput] = useState("");
 
   // In-app web page (privacy policy, terms, …)
   const [webPage, setWebPage] = useState<InAppPage | null>(null);
@@ -112,8 +103,11 @@ export function AccountScreen() {
       "",
       "Please delete my NammaPros account and the personal data linked to it.",
       "",
-      `Registered mobile number: ${user ? displayIndianPhoneNumber(user.phone_e164) : ""}`,
+      `Registered mobile number: ${
+        user ? displayIndianPhoneNumber(user.phone_e164) : "(please add the mobile number you signed in with)"
+      }`,
       user?.name ? `Name: ${user.name}` : "",
+      user?.email ? `Email: ${user.email}` : "",
       "",
       "Thank you.",
     ]
@@ -122,8 +116,8 @@ export function AccountScreen() {
     const mailto = `mailto:${SUPPORT.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
     Alert.alert(
-      "Delete your account?",
-      `We'll open your email app with a deletion request to ${SUPPORT.email}. Send it from there and our team will delete your account and personal data. Bookings that are in progress or have pending dues must be completed first.`,
+      "Request account deletion?",
+      `We'll open your email app with a deletion request addressed to ${SUPPORT.email}. Send the email and our team will delete your account and personal data. Bookings that are in progress or have pending dues must be completed first.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -140,42 +134,6 @@ export function AccountScreen() {
         },
       ]
     );
-  };
-
-  const handleTestPing = async (url?: string) => {
-    setTestingPing(true);
-    setPingLatency(null);
-    try {
-      const res = await api.ping(url || currentApiUrl);
-      if (res.success) {
-        setPingLatency(res.latencyMs);
-      } else {
-        Alert.alert("Ping Failed", "Backend responded with an error or timed out.");
-      }
-    } catch {
-      Alert.alert("Network Error", "Could not reach backend URL.");
-    } finally {
-      setTestingPing(false);
-    }
-  };
-
-  const handleSwitchBackend = async (url: string) => {
-    try {
-      await changeApiUrl(url);
-      Alert.alert("Backend Switched", `Active API: ${url}`);
-      handleTestPing(url);
-    } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to switch backend URL.");
-    }
-  };
-
-  const handleApplyCustomUrl = async () => {
-    const trimmed = customUrlInput.trim().replace(/\/+$/, "");
-    if (!trimmed.startsWith("http")) {
-      Alert.alert("Invalid URL", "Please enter a valid HTTP/HTTPS URL.");
-      return;
-    }
-    await handleSwitchBackend(trimmed);
   };
 
   const displayName = user ? user.name || "NammaPros customer" : "Welcome";
@@ -400,46 +358,29 @@ export function AccountScreen() {
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
           </Pressable>
 
-          {/* Backend & API Settings (developer builds only) */}
-          {IS_DEV_BUILD && (
-          <Pressable
-            onPress={() => setShowBackendModal(true)}
-            style={styles.menuItem}
-            accessibilityRole="button"
-            accessibilityLabel="Backend & API Settings"
-          >
-            <View style={styles.menuItemLeft}>
-              <View style={styles.menuIconCircle}>
-                <Ionicons name="server-outline" size={18} color={colors.primary} />
-              </View>
-              <Text style={styles.menuItemText}>Backend &amp; API Settings</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-          </Pressable>
-          )}
         </View>
 
-        {Boolean(user) && (
-          <>
-            <Text style={styles.groupSectionHeader}>PRIVACY</Text>
-            <View style={styles.menuContainer}>
-              <Pressable
-                onPress={handleDeleteAccount}
-                style={styles.menuItem}
-                accessibilityRole="button"
-                accessibilityLabel="Delete account"
-              >
-                <View style={styles.menuItemLeft}>
-                  <View style={styles.menuIconCircle}>
-                    <Ionicons name="trash-outline" size={18} color={colors.primary} />
-                  </View>
-                  <Text style={styles.menuItemText}>Delete account</Text>
-                </View>
-                <Ionicons name="mail-outline" size={18} color={colors.muted} />
-              </Pressable>
+        {/* Account deletion is requested by email */}
+        <Text style={styles.groupSectionHeader}>PRIVACY</Text>
+        <View style={styles.menuContainer}>
+          <Pressable
+            onPress={handleDeleteAccount}
+            style={styles.menuItem}
+            accessibilityRole="button"
+            accessibilityLabel={`Request account deletion by email to ${SUPPORT.email}`}
+          >
+            <View style={[styles.menuItemLeft, { flex: 1 }]}>
+              <View style={styles.menuIconCircle}>
+                <Ionicons name="trash-outline" size={18} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.menuItemText}>Request account deletion</Text>
+                <Text style={styles.menuItemSub} numberOfLines={1}>By email to {SUPPORT.email}</Text>
+              </View>
             </View>
-          </>
-        )}
+            <Ionicons name="mail-outline" size={18} color={colors.muted} />
+          </Pressable>
+        </View>
 
         {/* Secondary Sign Out Button matching ps-mobile */}
         {Boolean(user) && (
@@ -558,76 +499,6 @@ export function AccountScreen() {
       )}
 
       {/* ========================================================
-          MODAL: BACKEND API SETTINGS
-          ======================================================== */}
-      {IS_DEV_BUILD && showBackendModal && (
-        <Modal
-          visible={showBackendModal}
-          animationType="slide"
-          transparent={false}
-          statusBarTranslucent={false}
-          onRequestClose={() => setShowBackendModal(false)}
-        >
-          <SafeAreaView style={styles.modalSafeArea} edges={["top", "bottom", "left", "right"]}>
-            <SwipeBackContainer onBack={() => setShowBackendModal(false)} style={{ flex: 1 }}>
-              <View style={styles.modalHeader}>
-                <Pressable
-                  onPress={() => setShowBackendModal(false)}
-                  style={styles.modalBackBtn}
-                  accessibilityRole="button"
-                  accessibilityLabel="Back"
-                >
-                  <Ionicons name="arrow-back" size={24} color={colors.ink} />
-                </Pressable>
-                <Text style={styles.modalTitle}>Backend &amp; API Settings</Text>
-                <View style={{ width: 36 }} />
-              </View>
-              <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
-                <View style={styles.backendCard}>
-                  <Text style={styles.backendHeading}>Active Backend URL</Text>
-                  <Text style={styles.backendUrlText}>{currentApiUrl}</Text>
-
-                  <Pressable
-                    onPress={() => handleTestPing()}
-                    disabled={testingPing}
-                    style={styles.pingBtn}
-                  >
-                    {testingPing ? (
-                      <ActivityIndicator size="small" color={colors.white} />
-                    ) : (
-                      <Text style={styles.pingBtnText}>Test Backend Ping</Text>
-                    )}
-                  </Pressable>
-
-                  {pingLatency !== null && (
-                    <Text style={styles.pingResultText}>
-                      Latency: {pingLatency} ms (Healthy)
-                    </Text>
-                  )}
-                </View>
-
-                <View style={styles.switchBox}>
-                  <Text style={styles.switchBoxTitle}>Switch Deployed Endpoints</Text>
-                  <Pressable
-                    onPress={() => handleSwitchBackend(CLOUD_RUN_URL_1)}
-                    style={styles.switchBtn}
-                  >
-                    <Text style={styles.switchBtnText}>Cloud Run Production (Active)</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => handleSwitchBackend(CLOUD_RUN_URL_2)}
-                    style={styles.switchBtn}
-                  >
-                    <Text style={styles.switchBtnText}>Cloud Run Direct</Text>
-                  </Pressable>
-                </View>
-              </ScrollView>
-            </SwipeBackContainer>
-          </SafeAreaView>
-        </Modal>
-      )}
-
-      {/* ========================================================
           MODAL: ABOUT
           ======================================================== */}
       {showAboutModal && (
@@ -734,13 +605,13 @@ export function AccountScreen() {
               <Pressable
                 onPress={handleSaveProfile}
                 disabled={savingProfile}
-                style={[styles.pingBtn, styles.profileSaveBtn, savingProfile && { opacity: 0.6 }]}
+                style={[styles.saveBtn, styles.profileSaveBtn, savingProfile && { opacity: 0.6 }]}
                 accessibilityRole="button"
               >
                 {savingProfile ? (
                   <ActivityIndicator size="small" color={colors.white} />
                 ) : (
-                  <Text style={styles.pingBtnText}>Save</Text>
+                  <Text style={styles.saveBtnText}>Save</Text>
                 )}
               </Pressable>
             </ScrollView>
@@ -1148,60 +1019,17 @@ const styles = StyleSheet.create({
     color: colors.muted,
     marginTop: 2,
   },
-  backendCard: {
-    backgroundColor: colors.canvasWarm,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  backendHeading: {
-    fontSize: 12,
-    color: colors.muted,
-    fontWeight: "600",
-  },
-  backendUrlText: {
-    fontSize: 13,
-    color: colors.ink,
-    fontWeight: "700",
-  },
-  pingBtn: {
+  saveBtn: {
     backgroundColor: colors.primary,
     paddingVertical: 10,
     borderRadius: radii.md,
     alignItems: "center",
     marginTop: spacing.xs,
   },
-  pingBtnText: {
+  saveBtnText: {
     color: colors.white,
     fontSize: 13,
     fontWeight: "700",
-  },
-  pingResultText: {
-    fontSize: 12,
-    color: colors.success,
-    fontWeight: "700",
-    marginTop: 4,
-  },
-  switchBox: {
-    gap: spacing.sm,
-    marginTop: spacing.md,
-  },
-  switchBoxTitle: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.ink,
-  },
-  switchBtn: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    padding: spacing.md,
-    borderRadius: radii.md,
-  },
-  switchBtnText: {
-    fontSize: 13,
-    color: colors.ink,
-    fontWeight: "600",
   },
   aboutHeading: {
     fontSize: 24,

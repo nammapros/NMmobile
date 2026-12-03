@@ -23,6 +23,7 @@ import { formatInr } from "../components/ServiceCard";
 import { CategoryGrid } from "../components/CategoryGrid";
 import { ServiceImage } from "../components/ServiceImage";
 import { HomePromoVideo } from "../components/HomePromoVideo";
+import { SearchSuggestions } from "../components/SearchSuggestions";
 import { useApp } from "../state/AppContext";
 import { bookingStatusLabel, isClosedBooking } from "../utils/bookingStatus";
 import { formatSlotDayLong, formatSlotTime } from "../utils/checkout";
@@ -214,6 +215,18 @@ export function HomeScreen() {
             </Pressable>
           ) : null}
         </View>
+
+        {/* Matching service names while typing */}
+        <SearchSuggestions
+          query={localSearch}
+          services={services}
+          onPickService={(service) => {
+            Keyboard.dismiss();
+            setLocalSearch("");
+            setDetailService(service);
+          }}
+          onSeeAll={handleSearch}
+        />
         </View>
       </View>
 
