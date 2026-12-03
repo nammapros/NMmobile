@@ -76,12 +76,16 @@ store build; Expo Go plays the default sound.
 
 ## Store builds (EAS)
 
-Before the first build:
+The app is linked to the `@xenfirm/nmpro-partner` EAS project. For a tester APK:
 
-1. `npx eas-cli init` — links the app to an EAS project and writes `expo.extra.eas.projectId` (push tokens need it).
-2. Firebase: add an Android app for `com.nammapros.partner`, save its `google-services.json` here and add
-   `"googleServicesFile": "./google-services.json"` under `expo.android`; upload the FCM key with `npx eas-cli credentials`.
-3. `npx eas-cli build -p android --profile preview` (APK for testers) or `--profile production` (Play bundle).
+1. Run `npm ci` in this folder.
+2. Run `npx eas-cli build -p android --profile preview` (APK for testers). The `production` profile builds a Play bundle.
+
+Background push needs a separate Firebase setup before it can be tested: add an Android app for
+`com.nammapros.partner` in the `nammapro-api` Firebase project, save its `google-services.json` here, add
+`"googleServicesFile": "./google-services.json"` under `expo.android`, and upload its FCM V1 service account key
+with `npx eas-cli credentials`. Rebuild the APK after that setup. The current APK can test sign-in, onboarding,
+jobs, and foreground offer polling.
 
 ## Still to build
 

@@ -89,7 +89,10 @@
       "apiBaseUrl": "https://nammapros-api-production-177323361322.asia-southeast1.run.app",
       "privacyUrl": "https://nammapros.com/privacy-policy",
       "walletEnabled": false,
-      "supportWhatsApp": "917676076361"
+      "supportWhatsApp": "917676076361",
+      "eas": {
+        "projectId": "1472651b-f08a-4acd-84b5-3665954c9ed6"
+      }
     },
     "owner": "xenfirm"
   }
