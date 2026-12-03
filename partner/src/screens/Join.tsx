@@ -1,12 +1,19 @@
 import * as ImagePicker from "expo-image-picker";
+import * as Location from "expo-location";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Image, Platform, Pressable, Text, View } from "react-native";
+import { Image, Modal, Platform, Pressable, View } from "react-native";
 import { api, type JoinOptions, type PickedFile } from "../api";
+import { WALLET_ENABLED } from "../config";
 import { useI18n } from "../i18n";
-import { Button, Card, Chip, color, Field, H1, H2, Label, LangToggle, Muted, Notice, s, Screen, Steps, TopBar, useBack } from "../ui";
+import { TERMS } from "../terms";
+import {
+  Badge, Button, Card, Checkbox, Chip, color, Field, H1, H2, Header, Icon, Label, LangToggle, Muted, Notice, Progress, Row, s,
+  Screen, SuccessBurst, Txt, useBack, type IconName,
+} from "../ui";
 import { normalise } from "./Auth";
 
-type DocKey = "aadhaar_front" | "aadhaar_back" | "pan" | "photo";
+type DocKey = "aadhaar_front" | "aadhaar_back" | "pan" | "bank_passbook" | "address_proof" | "photo";
+type Docs = Record<DocKey, PickedFile | null>;
 const MAX_BYTES = 5 * 1024 * 1024;
 
 /** "AC_SPECIALIST" → "AC", "WATER_TANK_CLEANING_SPECIALIST" → "Water tank cleaning". */
@@ -15,12 +22,15 @@ function serviceName(code: string) {
   return text.replace(/\b(ac|tv|cctv)\b/g, (w) => w.toUpperCase()).replace(/^./, (c) => c.toUpperCase());
 }
 
-async function pickImage(fromCamera: boolean, name: string): Promise<PickedFile | null | "too-big"> {
+async function pickImage(fromCamera: boolean, name: string, selfie = false): Promise<PickedFile | null | "too-big"> {
   if (fromCamera && Platform.OS !== "web") {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) return null;
   }
-  const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7, allowsEditing: false };
+  const options: ImagePicker.ImagePickerOptions = {
+    mediaTypes: ["images"], quality: 0.7, allowsEditing: false,
+    ...(selfie ? { cameraType: ImagePicker.CameraType.front } : {}),
+  };
   const result = fromCamera && Platform.OS !== "web"
     ? await ImagePicker.launchCameraAsync(options)
     : await ImagePicker.launchImageLibraryAsync(options);
@@ -31,36 +41,31 @@ async function pickImage(fromCamera: boolean, name: string): Promise<PickedFile 
   return { uri: a.uri, name: `${name}.${type === "image/png" ? "png" : "jpg"}`, type };
 }
 
-function DocTile({ label, file, onPick }: { label: string; file: PickedFile | null; onPick: (camera: boolean) => void }) {
-  const { t } = useI18n();
-  return (
-    <View style={{ flex: 1, minHeight: 120, borderRadius: 14, borderWidth: 2, borderStyle: file ? "solid" : "dashed",
-      borderColor: file ? color.ok : color.line, backgroundColor: file ? color.okBg : color.bg, padding: 10, gap: 8, alignItems: "center" }}>
-      {file ? <Image source={{ uri: file.uri }} style={{ width: "100%", height: 64, borderRadius: 8 }} resizeMode="cover" />
-        : <Text style={{ fontSize: 26 }}>🪪</Text>}
-      <Text style={{ fontWeight: "700", color: color.ink }}>{file ? `✓ ${label}` : label}</Text>
-      <View style={{ flexDirection: "row", gap: 6 }}>
-        {Platform.OS !== "web" && (
-          <Pressable accessibilityRole="button" accessibilityLabel={`${t("takePhoto")}: ${label}`} onPress={() => onPick(true)} style={tileBtn}>
-            <Text style={tileBtnText}>📷</Text>
-          </Pressable>
-        )}
-        <Pressable accessibilityRole="button" accessibilityLabel={`${t("chooseFile")}: ${label}`} onPress={() => onPick(false)} style={tileBtn}>
-          <Text style={tileBtnText}>🖼️</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-const tileBtn = { minWidth: 48, minHeight: 40, borderRadius: 10, backgroundColor: color.white, borderWidth: 1, borderColor: color.line, alignItems: "center" as const, justifyContent: "center" as const };
-const tileBtnText = { fontSize: 18 };
+/** Documents as drawn: each row opens a sheet with one or two photo slots. */
+type DocGroup = { id: string; icon: IconName; title: "aadhaarCard" | "panCard" | "bankPassbook" | "addressProof" | "livePhoto";
+  hint?: "frontBack" | "frontPage" | "addressProofHint" | "takeSelfie"; slots: { key: DocKey; label: "uploadFront" | "uploadBack" | "uploadPan" | "bankPassbook" | "addressProof" | "uploadPhoto" }[];
+  required: boolean; selfie?: boolean };
+const GROUPS: DocGroup[] = [
+  { id: "aadhaar", icon: "card-outline", title: "aadhaarCard", hint: "frontBack", required: true,
+    slots: [{ key: "aadhaar_front", label: "uploadFront" }, { key: "aadhaar_back", label: "uploadBack" }] },
+  { id: "pan", icon: "id-card-outline", title: "panCard", required: true, slots: [{ key: "pan", label: "uploadPan" }] },
+  // The API does not store a bank passbook yet, so it is optional until it does.
+  { id: "bank", icon: "book-outline", title: "bankPassbook", hint: "frontPage", required: false, slots: [{ key: "bank_passbook", label: "bankPassbook" }] },
+  { id: "address", icon: "document-text-outline", title: "addressProof", hint: "addressProofHint", required: true, slots: [{ key: "address_proof", label: "addressProof" }] },
+  { id: "photo", icon: "person-circle-outline", title: "livePhoto", hint: "takeSelfie", required: true, selfie: true, slots: [{ key: "photo", label: "uploadPhoto" }] },
+];
 
 export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack: () => void }) {
-  const { t } = useI18n();
-  const [step, setStep] = useState<1 | 2>(1);
+  const { t, lang } = useI18n();
+  const lastStep = WALLET_ENABLED ? 4 : 3;
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [options, setOptions] = useState<JoinOptions | null>(null);
+  const [optionsError, setOptionsError] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [altPhone, setAltPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [gps, setGps] = useState<{ latitude: number; longitude: number; place: string } | null>(null);
   const [challenge, setChallenge] = useState("");
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState("");
@@ -68,12 +73,13 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
   const [city, setCity] = useState("");
   const [zones, setZones] = useState<string[]>([]);
   const [years, setYears] = useState("");
-  const [docs, setDocs] = useState<Record<DocKey, PickedFile | null>>({ aadhaar_front: null, aadhaar_back: null, pan: null, photo: null });
+  const [docs, setDocs] = useState<Docs>({ aadhaar_front: null, aadhaar_back: null, pan: null, bank_passbook: null, address_proof: null, photo: null });
+  const [sheet, setSheet] = useState<DocGroup | null>(null);
   const [consent, setConsent] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const [optionsError, setOptionsError] = useState(false);
   const loadOptions = useCallback(() => {
     setOptionsError(false);
     setOptions(null);
@@ -83,14 +89,19 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
     });
   }, []);
   useEffect(() => { loadOptions(); }, [loadOptions]);
-  useBack(step === 2 ? () => setStep(1) : onBack);
+
+  const goBack = () => { setError(""); if (step === 1) onBack(); else setStep((step - 1) as 1 | 2 | 3); };
+  useBack(sheet ? () => setSheet(null) : goBack);
+
   const cities = useMemo(() => Array.from(new Set((options?.zones ?? []).map((z) => z.city))).sort(), [options]);
   const cityZones = (options?.zones ?? []).filter((z) => z.city === city);
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-  const aboutDone = Boolean(name.trim() && phone.replace(/\D/g, "").length >= 10 && challenge && code.length >= 4
-    && skills.length && city && (cityZones.length === 0 || zones.length));
-  const docsDone = Boolean(docs.aadhaar_front && docs.aadhaar_back && docs.pan && docs.photo && consent);
+  const validEmail = !email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const detailsDone = Boolean(name.trim() && phone.replace(/\D/g, "").length >= 10 && challenge && code.length >= 4 && validEmail);
+  const locationDone = Boolean(skills.length && city && (cityZones.length === 0 || zones.length));
+  const groupDone = (g: DocGroup) => g.slots.every((slot) => docs[slot.key]);
+  const docsDone = GROUPS.every((g) => !g.required || groupDone(g)) && (WALLET_ENABLED || consent);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -98,109 +109,247 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
     try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : t("retry")); } finally { setBusy(false); }
   };
 
-  const pick = (key: DocKey) => async (camera: boolean) => {
-    const f = await pickImage(camera, key);
+  const getLocation = () => run(async () => {
+    const perm = await Location.requestForegroundPermissionsAsync();
+    if (!perm.granted) { setError(t("locationDenied")); return; }
+    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    const { latitude, longitude } = pos.coords;
+    let place = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+    try {
+      const [a] = await Location.reverseGeocodeAsync({ latitude, longitude });
+      const text = [a?.district ?? a?.subregion, a?.city, a?.postalCode].filter(Boolean).join(", ");
+      if (text) place = text;
+    } catch { /* coordinates are enough */ }
+    setGps({ latitude, longitude, place });
+  });
+
+  const pick = (key: DocKey, selfie?: boolean) => async (camera: boolean) => {
+    const f = await pickImage(camera, key, selfie);
     if (f === "too-big") { setError(t("photoTooBig")); return; }
     if (f) { setError(""); setDocs((d) => ({ ...d, [key]: f })); }
   };
 
   const submit = () => run(async () => {
+    const { address_proof, ...joinFiles } = docs;
     await api.joinRequest({
       name: name.trim(), phone: normalise(phone), city, experience_years: years || "0", skills: skills.join(","),
       zone_ids: zones.join(","), consent: "true", challenge_id: challenge, code,
-    }, docs);
+      // Sent for when the API stores them; today it keeps name, phone, city, skills, areas and the KYC photos.
+      ...(altPhone.trim() ? { alt_phone: normalise(altPhone) } : {}),
+      ...(email.trim() ? { email: email.trim() } : {}),
+      ...(gps ? { latitude: gps.latitude.toFixed(6), longitude: gps.longitude.toFixed(6) } : {}),
+      ...(WALLET_ENABLED ? { terms_accepted: "true" } : {}),
+    }, joinFiles);
+    // Joining signs the partner in, so the address proof goes up as an ADDRESS document straight after.
+    if (address_proof) await api.uploadDocument("ADDRESS", address_proof).catch(() => undefined);
     onSubmitted();
   });
 
-  return (
-    <Screen header={<TopBar title={t("appName")} right={<LangToggle />} />}>
-      <Card>
-        <H1>{step === 1 ? t("joinHeadline") : t("docsHeadline")}</H1>
-        <Muted>{step === 1 ? t("joinSub") : t("docsSub")}</Muted>
-        <Steps step={step} />
-      </Card>
+  const header = <Header logo onBack={goBack} right={<LangToggle />} />;
+  const progress = <Progress step={step} of={lastStep} />;
 
-      {step === 1 ? (
-        <Card>
-          <Field label={t("name")} value={name} onChangeText={setName} autoComplete="name" textContentType="name" />
-          <Field label={t("phone")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" editable={!challenge} placeholder="98400 12345" />
-          {!challenge ? (
-            <Button title={t("sendCode")} kind="secondary" busy={busy} disabled={phone.replace(/\D/g, "").length < 10}
+  if (step === 1) {
+    return (
+      <Screen header={header} footer={<>
+        <Notice tone="error" text={error} />
+        <Button title={t("next")} iconRight="arrow-forward" disabled={!detailsDone} onPress={() => { setError(""); setStep(2); }} />
+      </>}>
+        {progress}
+        <View style={{ gap: 2 }}><H1>{t("registration")}</H1><Muted>{t("fillDetails")}</Muted></View>
+        <Field label={t("nameAsAadhaar")} icon="person-outline" value={name} onChangeText={setName} autoComplete="name" textContentType="name" />
+        <Field label={t("phone")} icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" editable={!challenge}
+          right={!challenge ? (
+            <Pressable accessibilityRole="button" disabled={busy || phone.replace(/\D/g, "").length < 10} style={sendBtn(phone.replace(/\D/g, "").length >= 10)}
               onPress={() => run(async () => {
                 const r = await api.joinOtp(normalise(phone));
                 setChallenge(r.challenge_id);
                 setDevCode(__DEV__ ? r.development_code ?? "" : "");
-              })} />
-          ) : (
-            <>
-              <Muted>{t("codeSentTo")} {phone}</Muted>
-              <Field label={t("code")} value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ""))} keyboardType="number-pad" maxLength={6} />
-              {devCode ? <Notice tone="warn" text={`${t("devCode")}: ${devCode}`} /> : null}
-              <Button title={t("changeNumber")} kind="ghost" onPress={() => { setChallenge(""); setCode(""); setDevCode(""); }} />
-            </>
-          )}
-
-          {optionsError ? (
-            <>
-              <Notice tone="error" text={t("optionsFailed")} />
-              <Button title={t("retry")} kind="secondary" onPress={loadOptions} />
-            </>
-          ) : options === null ? <Muted>{t("loading")}</Muted> : null}
-          <Label>{t("pickSkills")}</Label>
-          <View style={s.chips}>
-            {(options?.skills ?? []).map((c) => <Chip key={c} label={serviceName(c)} on={skills.includes(c)} onPress={() => setSkills(toggle(skills, c))} />)}
+              })}>
+              <Txt style={{ color: color.white, fontSize: 12, fontWeight: "600" }}>{t("sendCode")}</Txt>
+            </Pressable>
+          ) : <Icon name="checkmark-circle" tint={color.ok} />} />
+        {challenge ? (
+          <>
+            <Field label={t("code")} icon="keypad-outline" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ""))} keyboardType="number-pad" maxLength={6}
+              autoComplete="sms-otp" textContentType="oneTimeCode" />
+            {devCode ? <Notice tone="warn" text={`${t("devCode")}: ${devCode}`} /> : null}
+            <Pressable onPress={() => { setChallenge(""); setCode(""); setDevCode(""); }}>
+              <Txt style={{ color: color.wine, fontWeight: "600", fontSize: 13 }}>{t("changeNumber")}</Txt>
+            </Pressable>
+          </>
+        ) : <Muted>{t("verifyPhone")}</Muted>}
+        <Field label={`${t("altPhone")} (${t("optional")})`} icon="call-outline" value={altPhone} onChangeText={setAltPhone} keyboardType="phone-pad" />
+        <Field label={`${t("email")} (${t("optional")})`} icon="mail-outline" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+        <View style={[s.field, { paddingVertical: 8 }]}>
+          <Icon name="location-outline" size={20} tint={color.muted} />
+          <View style={{ flex: 1 }}>
+            <Txt style={{ fontSize: 15, color: gps ? color.ink : "#9b8f95" }}>{gps ? t("locationSaved") : t("gps")}</Txt>
+            {gps ? <Txt style={{ fontSize: 12, color: color.muted }} numberOfLines={1}>{gps.place}</Txt> : null}
           </View>
-
-          <Label>{t("city")}</Label>
-          <View style={s.chips}>
-            {cities.map((c) => <Chip key={c} label={c} on={city === c} onPress={() => { setCity(c); setZones([]); }} />)}
-          </View>
-
-          {cityZones.length > 0 && (
-            <>
-              <Label>{t("pickAreas")}</Label>
-              <Muted>{t("areasHint")}</Muted>
-              <View style={s.chips}>
-                {cityZones.map((z) => <Chip key={z.id} label={`${z.name} · ${z.postal_code}`} on={zones.includes(z.id)} onPress={() => setZones(toggle(zones, z.id))} />)}
-              </View>
-            </>
-          )}
-          <Field label={t("experience")} value={years} onChangeText={(v) => setYears(v.replace(/\D/g, "").slice(0, 2))} keyboardType="number-pad" />
-          <Notice tone="error" text={error} />
-          <Button title={t("continueBtn")} disabled={!aboutDone} onPress={() => { setError(""); setStep(2); }} />
-          <Button title={t("back")} kind="ghost" onPress={onBack} />
-        </Card>
-      ) : (
-        <Card>
-          <H2>{t("aadhaarCard")}</H2>
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <DocTile label={t("uploadFront")} file={docs.aadhaar_front} onPick={pick("aadhaar_front")} />
-            <DocTile label={t("uploadBack")} file={docs.aadhaar_back} onPick={pick("aadhaar_back")} />
-          </View>
-          <H2>{t("panCard")}</H2>
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <DocTile label={t("uploadPan")} file={docs.pan} onPick={pick("pan")} />
-            <View style={{ flex: 1 }} />
-          </View>
-          <H2>{t("profilePhoto")}</H2>
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <DocTile label={t("uploadPhoto")} file={docs.photo} onPick={pick("photo")} />
-            <View style={{ flex: 1 }} />
-          </View>
-          <Notice text={`🛡️ ${t("docsSecure")}`} />
-          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)}
-            style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
-            <View style={{ width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: consent ? color.wine : color.line,
-              backgroundColor: consent ? color.wine : color.white, alignItems: "center", justifyContent: "center" }}>
-              {consent && <Text style={{ color: color.white, fontWeight: "900" }}>✓</Text>}
-            </View>
-            <Text style={{ flex: 1, color: color.ink, fontSize: 15 }}>{t("consent")}</Text>
+          <Pressable accessibilityRole="button" onPress={getLocation} disabled={busy} style={sendBtn(true)}>
+            <Icon name="locate" size={14} tint={color.white} />
+            <Txt style={{ color: color.white, fontSize: 12, fontWeight: "600" }}>{t("getLocation")}</Txt>
           </Pressable>
-          <Notice tone="error" text={error} />
-          <Button title={t("submitVerification")} busy={busy} disabled={!docsDone} onPress={submit} />
-          <Button title={t("back")} kind="ghost" onPress={() => setStep(1)} />
-        </Card>
+        </View>
+      </Screen>
+    );
+  }
+
+  if (step === 2) {
+    return (
+      <Screen header={header} footer={<>
+        <Notice tone="error" text={error} />
+        <Button title={t("next")} iconRight="arrow-forward" disabled={!locationDone} onPress={() => { setError(""); setStep(3); }} />
+      </>}>
+        {progress}
+        <View style={{ gap: 2 }}><H1>{t("workLocation")}</H1><Muted>{t("workLocationSub")}</Muted></View>
+        <Badge icon="location" size={84} />
+        {optionsError ? (
+          <>
+            <Notice tone="error" text={t("optionsFailed")} />
+            <Button title={t("retry")} kind="secondary" onPress={loadOptions} />
+          </>
+        ) : options === null ? <Muted>{t("loading")}</Muted> : null}
+        <Label>{t("city")}</Label>
+        <View style={s.chips}>
+          {cities.map((c) => <Chip key={c} label={c} on={city === c} onPress={() => { setCity(c); setZones([]); }} />)}
+        </View>
+        {cityZones.length > 0 && (
+          <>
+            <Label>{t("pickAreas")}</Label>
+            <View style={s.chips}>
+              {cityZones.map((z) => <Chip key={z.id} label={`${z.name} · ${z.postal_code}`} on={zones.includes(z.id)} onPress={() => setZones(toggle(zones, z.id))} />)}
+            </View>
+          </>
+        )}
+        <Label>{t("pickSkills")}</Label>
+        <View style={s.chips}>
+          {(options?.skills ?? []).map((c) => <Chip key={c} label={serviceName(c)} on={skills.includes(c)} onPress={() => setSkills(toggle(skills, c))} />)}
+        </View>
+        <Field label={t("experience")} icon="ribbon-outline" value={years} onChangeText={(v) => setYears(v.replace(/\D/g, "").slice(0, 2))} keyboardType="number-pad" />
+        <Notice tone="info" text={t("updateLater")} />
+      </Screen>
+    );
+  }
+
+  if (step === 3) {
+    return (
+      <Screen header={header} footer={<>
+        <Notice tone="error" text={error} />
+        <Button title={WALLET_ENABLED ? t("next") : t("uploadDocuments")} icon={WALLET_ENABLED ? undefined : "camera-outline"}
+          iconRight={WALLET_ENABLED ? "arrow-forward" : undefined} busy={busy} disabled={!docsDone}
+          onPress={() => (WALLET_ENABLED ? setStep(4) : void submit())} />
+      </>}>
+        {progress}
+        <View style={{ gap: 2 }}><H1>{t("submitDocs")}</H1><Muted>{t("submitDocsSub")}</Muted></View>
+        {GROUPS.map((g) => (
+          <Row key={g.id} icon={g.icon} done={groupDone(g)} onPress={() => setSheet(g)} preview={docs[g.slots[0].key]?.uri}
+            title={t(g.title)} hint={[g.hint ? t(g.hint) : "", g.required ? "" : t("optional")].filter(Boolean).join(" · ")} />
+        ))}
+        <Notice tone="info" icon="shield-checkmark-outline" text={t("docsSecure")} />
+        {!WALLET_ENABLED && <Checkbox checked={consent} onPress={() => setConsent(!consent)}>{t("consent")}</Checkbox>}
+        <DocSheet group={sheet} docs={docs} onPick={pick} onClose={() => setSheet(null)} />
+      </Screen>
+    );
+  }
+
+  // Step 4 (wallet only): service agreement.
+  return (
+    <Screen header={<Header title={t("agreement")} onBack={goBack} right={<LangToggle />} />} footer={<>
+      <Checkbox checked={agreed} onPress={() => setAgreed(!agreed)}>{t("agree")}</Checkbox>
+      <Notice tone="error" text={error} />
+      <Button title={t("continueBtn")} iconRight="arrow-forward" busy={busy} disabled={!agreed} onPress={() => void submit()} />
+    </>}>
+      {progress}
+      <Muted center>{t("agreementSub")}</Muted>
+      <Card>
+        <View style={{ alignItems: "center", gap: 6 }}>
+          <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: color.rose, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="document-text-outline" size={30} />
+          </View>
+          <H2>{t("terms")}</H2>
+        </View>
+        {TERMS[lang].map((line, i) => (
+          <View key={i} style={{ flexDirection: "row", gap: 10 }}>
+            <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: color.wine, alignItems: "center", justifyContent: "center", marginTop: 1 }}>
+              <Txt style={{ color: color.white, fontSize: 11, fontWeight: "700" }}>{i + 1}</Txt>
+            </View>
+            <Txt style={{ flex: 1, fontSize: 13, lineHeight: 19 }}>{line}</Txt>
+          </View>
+        ))}
+      </Card>
+    </Screen>
+  );
+}
+
+const sendBtn = (on: boolean) => ({
+  flexDirection: "row" as const, alignItems: "center" as const, gap: 4, backgroundColor: color.wine, opacity: on ? 1 : 0.4,
+  borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8,
+});
+
+function DocSheet({ group, docs, onPick, onClose }: {
+  group: DocGroup | null; docs: Docs; onPick: (key: DocKey, selfie?: boolean) => (camera: boolean) => Promise<void>; onClose: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <Modal visible={!!group} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: "#1c1917a0" }} onPress={onClose} accessibilityLabel={t("close")} />
+      {group && (
+        <View style={{ backgroundColor: color.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, gap: 14 }}>
+          <H2>{t(group.title)}</H2>
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            {group.slots.map((slot) => {
+              const file = docs[slot.key];
+              return (
+                <View key={slot.key} style={{ flex: 1, gap: 8, padding: 10, borderRadius: 16, borderWidth: 2, borderStyle: file ? "solid" : "dashed",
+                  borderColor: file ? color.ok : color.blush, backgroundColor: file ? color.okBg : color.roseSoft, alignItems: "center" }}>
+                  {file ? <Image source={{ uri: file.uri }} style={{ width: "100%", height: 90, borderRadius: 10 }} resizeMode="cover" />
+                    : <View style={{ height: 90, justifyContent: "center" }}><Icon name={group.icon} size={40} tint={color.blush} /></View>}
+                  <Txt style={{ fontWeight: "600", fontSize: 13, textAlign: "center" }}>{t(slot.label)}</Txt>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    {Platform.OS !== "web" && (
+                      <Pressable accessibilityRole="button" accessibilityLabel={`${t("takePhoto")}: ${t(slot.label)}`} onPress={() => void onPick(slot.key, group.selfie)(true)} style={sheetBtn}>
+                        <Icon name="camera-outline" size={20} />
+                      </Pressable>
+                    )}
+                    {!group.selfie && (
+                      <Pressable accessibilityRole="button" accessibilityLabel={`${t("chooseFile")}: ${t(slot.label)}`} onPress={() => void onPick(slot.key)(false)} style={sheetBtn}>
+                        <Icon name="images-outline" size={20} />
+                      </Pressable>
+                    )}
+                    {group.selfie && Platform.OS === "web" && (
+                      <Pressable accessibilityRole="button" onPress={() => void onPick(slot.key)(false)} style={sheetBtn}><Icon name="images-outline" size={20} /></Pressable>
+                    )}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+          <Button title={t("close")} kind="secondary" onPress={onClose} />
+        </View>
       )}
+    </Modal>
+  );
+}
+const sheetBtn = { width: 48, height: 40, borderRadius: 12, backgroundColor: color.white, borderWidth: 1, borderColor: color.line, alignItems: "center" as const, justifyContent: "center" as const };
+
+/** "Registration Successful!" right after submitting. */
+export function Registered({ onContinue }: { onContinue: () => void }) {
+  const { t } = useI18n();
+  useBack(onContinue);
+  return (
+    <Screen header={<Header logo right={<LangToggle />} />} footer={<Button title={t("continueBtn")} iconRight="arrow-forward" onPress={onContinue} />}>
+      <SuccessBurst />
+      <H1 center>{t("regSuccess")}</H1>
+      <Muted center>{t("regSuccessSub")}</Muted>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: color.rose, borderRadius: 18, padding: 16, alignSelf: "center" }}>
+        <Icon name="time-outline" size={36} />
+        <View>
+          <Txt style={{ fontWeight: "600" }}>{t("verifyTime")}</Txt>
+          <Txt style={{ color: color.wine, fontWeight: "700", fontSize: 16 }}>{t("within48")}</Txt>
+        </View>
+      </View>
+      <View style={{ alignItems: "center", marginTop: 8 }}><Icon name="people-outline" size={56} tint={color.wine} /></View>
     </Screen>
   );
 }

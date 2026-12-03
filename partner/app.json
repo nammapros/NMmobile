@@ -27,7 +27,9 @@
       "permissions": [
         "CAMERA",
         "VIBRATE",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
       ],
       "versionCode": 1,
       "blockedPermissions": [
@@ -72,13 +74,22 @@
           "resizeMode": "contain",
           "backgroundColor": "#800020"
         }
+      ],
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Share your location so we can send you jobs near you."
+        }
       ]
     ],
     "scheme": "nmpropartner",
     "primaryColor": "#800020",
     "extra": {
       "apiBaseUrl": "https://nammapros-api-production-177323361322.asia-southeast1.run.app",
-      "privacyUrl": "https://nammapros.com/privacy-policy"
+      "privacyUrl": "https://nammapros.com/privacy-policy",
+      "walletEnabled": false,
+      "supportWhatsApp": "917676076361"
     },
     "owner": "xenfirm"
   }

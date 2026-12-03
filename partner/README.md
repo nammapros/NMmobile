@@ -19,6 +19,36 @@ Netlify build are not affected by React Native.
 - **Account**: privacy policy link, delete-account request (`POST /api/v1/account/data-requests/`), sign out.
 - Android back button, session expiry (back to sign-in), English and Tamil.
 
+## Design
+
+Screens follow the NammaPros partner mockups: Welcome (logo, partners photo, Get Started) → Partner Registration
+(name, phone + OTP, alternative number, email, GPS) → Working Location (city, areas, services) → Documents
+(Aadhaar front/back, PAN, bank passbook, address proof, selfie) → Service Agreement (wallet only) →
+Registration Successful → Under Verification → Profile Activated → Home, New Lead pop-up, Wallet.
+The kit is in `src/ui.tsx` (Poppins, wine `#800020`, pill buttons, icon fields, city skyline). Logo and photo come
+from the customer app's brand folder (`assets/brand/`).
+
+The API stores name, phone, city, areas, services, experience, Aadhaar, PAN, selfie, the address proof (uploaded
+as an `ADDRESS` document right after joining) and, with the backend branch `claude/partner-wallet-push`, the
+alternative number, email, GPS location and service-agreement acceptance. The bank passbook is not stored yet, so it
+is optional.
+
+## Wallet (built, switched off)
+
+The wallet (balance card on Home, Wallet with history and Recharge, ₹ per lead on the New Lead pop-up, the Service
+Agreement step in registration from `src/terms.ts`, and "Recharge to join" on the joining-fee screen) shows only when
+`expo.extra.walletEnabled` is `true` in `app.json`. Turn it on together with `PARTNER_WALLET_ENABLED=true` on the API
+(branch `claude/partner-wallet-push` of the backend), which provides:
+
+- `GET /api/v1/technicians/wallet/` → `{ balance_paise, lead_charge_paise, low_balance_paise, recharge_paise,
+  transactions: [{ id, kind: RECHARGE | JOINING_FEE | LEAD | REFUND | ADJUSTMENT, amount_paise, balance_after_paise,
+  created_at, note }] }`. It also checks unpaid recharges with Razorpay, so the balance updates when the partner
+  comes back from paying.
+- `POST /api/v1/technicians/wallet/recharge/` → `{ id, amount_paise, payment_url }` (Razorpay payment link).
+- Accepting a lead charges `lead_charge_paise`; with too little balance the accept fails with 402 and partners who
+  cannot pay are not sent offers. The first recharge pays the joining fee (`WALLET_JOINING_FEE_PAISE`).
+- Staff refunds/adjustments: `GET/POST /api/v1/admin/technicians/<id>/wallet/`.
+
 ## Run it
 
 ```bash
@@ -55,8 +85,6 @@ Before the first build:
 
 ## Still to build
 
-- Server side of push: the API stores device tokens but only sends job offers as web push. It must also send
-  them to the partner's Expo push tokens (`DeviceToken` rows) on the `job-alerts` channel.
 - A public web page for account deletion (Play asks for a link as well as the in-app option).
 - Live location while on the way (`POST /technicians/jobs/<id>/location/`), earnings, invoices, leave requests.
 - Paying the joining fee inside the app.

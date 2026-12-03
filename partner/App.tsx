@@ -1,5 +1,8 @@
+import { Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold, useFonts } from "@expo-google-fonts/poppins";
+import * as SecureStore from "expo-secure-store";
 import { StatusBar } from "expo-status-bar";
 import React, { useCallback, useEffect, useState } from "react";
+import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { registerForPush, setupNotifications } from "./src/alerts";
 import { api, ApiError, loadSession, onSessionExpired, signOut, type JoiningFee, type Profile } from "./src/api";
@@ -7,8 +10,9 @@ import { I18nProvider } from "./src/i18n";
 import { Login, Welcome } from "./src/screens/Auth";
 import { Home } from "./src/screens/Home";
 import { JobDetail } from "./src/screens/JobDetail";
-import { Join } from "./src/screens/Join";
-import { FeeScreen, ReviewScreen } from "./src/screens/Status";
+import { Join, Registered } from "./src/screens/Join";
+import { Activated, FeeScreen, ReviewScreen } from "./src/screens/Status";
+import { Wallet } from "./src/screens/Wallet";
 import { Loading } from "./src/ui";
 
 /**
@@ -21,8 +25,26 @@ type Route =
   | { name: "welcome"; expired?: boolean } | { name: "login" } | { name: "join" }
   | { name: "fee"; fee: JoiningFee; firstJoin: boolean }
   | { name: "locked"; inReview: boolean; note: string }
+  | { name: "registered" }
+  | { name: "activated"; profile: Profile }
   | { name: "home"; profile: Profile }
-  | { name: "job"; profile: Profile; id: string };
+  | { name: "job"; profile: Profile; id: string }
+  | { name: "wallet"; profile: Profile };
+
+/** "Profile Activated!" shows once per partner on this phone. */
+const activatedKey = (id: string) => `nmpro.partner.activated.${id.replace(/[^\w.-]/g, "")}`;
+async function seenActivation(id: string) {
+  try {
+    if (Platform.OS === "web") return globalThis.localStorage?.getItem(activatedKey(id)) === "1";
+    return (await SecureStore.getItemAsync(activatedKey(id))) === "1";
+  } catch { return true; }
+}
+async function markActivationSeen(id: string) {
+  try {
+    if (Platform.OS === "web") globalThis.localStorage?.setItem(activatedKey(id), "1");
+    else await SecureStore.setItemAsync(activatedKey(id), "1");
+  } catch { /* shows again next time */ }
+}
 
 function Root() {
   const [route, setRoute] = useState<Route>({ name: "loading" });
@@ -33,7 +55,8 @@ function Root() {
     setBusy(true);
     try {
       await api.jobs();  // opens only for approved partners with app access
-      setRoute({ name: "home", profile: await api.me() });
+      const profile = await api.me();
+      setRoute(await seenActivation(profile.id) ? { name: "home", profile } : { name: "activated", profile });
       registerForPush().catch(() => undefined);  // job offers reach the phone with the app closed
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
@@ -76,19 +99,25 @@ function Root() {
     case "loading": return <Loading />;
     case "welcome": return <Welcome expired={route.expired} onLogin={() => setRoute({ name: "login" })} onJoin={() => setRoute({ name: "join" })} />;
     case "login": return <Login onDone={() => void resolve()} onBack={() => setRoute({ name: "welcome" })} />;
-    case "join": return <Join onSubmitted={() => void resolve()} onBack={() => setRoute({ name: "welcome" })} />;
+    case "join": return <Join onSubmitted={() => setRoute({ name: "registered" })} onBack={() => setRoute({ name: "welcome" })} />;
+    case "registered": return <Registered onContinue={() => void resolve()} />;
+    case "activated": return <Activated onStart={() => { void markActivationSeen(route.profile.id); setRoute({ name: "home", profile: route.profile }); }} />;
+    case "wallet": return <Wallet onBack={() => setRoute({ name: "home", profile: route.profile })} />;
     case "fee": return <FeeScreen fee={route.fee} firstJoin={route.firstJoin} busy={busy} onRefresh={() => void resolve()} onSignOut={() => void doSignOut()} />;
     case "locked": return <ReviewScreen inReview={route.inReview} note={route.note} busy={busy} onRefresh={() => void resolve()} onSignOut={() => void doSignOut()} />;
-    case "home": return <Home profile={route.profile} onOpenJob={(id) => setRoute({ name: "job", profile: route.profile, id })} onSignOut={() => void doSignOut()} />;
+    case "home": return <Home profile={route.profile} onOpenJob={(id) => setRoute({ name: "job", profile: route.profile, id })}
+      onOpenWallet={() => setRoute({ name: "wallet", profile: route.profile })} onSignOut={() => void doSignOut()} />;
     case "job": return <JobDetail id={route.id} onBack={() => setRoute({ name: "home", profile: route.profile })} />;
   }
 }
 
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts({ Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold });
+  if (!fontsLoaded && !fontError) return null;
   return (
     <SafeAreaProvider>
       <I18nProvider>
-        <StatusBar style="light" />
+        <StatusBar style="dark" />
         <Root />
       </I18nProvider>
     </SafeAreaProvider>

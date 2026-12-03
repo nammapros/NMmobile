@@ -47,6 +47,17 @@ export type JoiningFee = {
   valid_until: string | null; membership_active: boolean; renewal_due: boolean; leads_this_year: number; leads_per_year: number | null;
 };
 export type Tokens = { access: string; refresh: string };
+/**
+ * Partner wallet (API: PARTNER_WALLET_ENABLED; app: expo.extra.walletEnabled). GET /technicians/wallet/,
+ * POST /technicians/wallet/recharge/ → { payment_url } (Razorpay payment link) opened in the browser.
+ */
+export type WalletTx = {
+  id: string; kind: "RECHARGE" | "JOINING_FEE" | "LEAD" | "REFUND" | "ADJUSTMENT" | string;
+  amount_paise: number; balance_after_paise?: number; created_at: string; note?: string;
+};
+export type Wallet = {
+  balance_paise: number; lead_charge_paise: number; low_balance_paise: number; recharge_paise?: number; transactions: WalletTx[];
+};
 /** A photo or PDF picked on the phone, sent as a multipart file. */
 export type PickedFile = { uri: string; name: string; type: string };
 
@@ -190,6 +201,13 @@ export const api = {
     return result;
   },
   joiningFee: () => request<JoiningFee>("/technicians/joining-fee/"),
+  /** Extra documents after joining (kinds the server knows: ADDRESS, CERTIFICATION, …). */
+  uploadDocument: async (kind: string, file: PickedFile) =>
+    request<{ id: string }>("/technicians/documents/", "POST", await form({ kind }, { file })),
+
+  // Wallet (planned, see Wallet type)
+  wallet: () => request<Wallet>("/technicians/wallet/"),
+  rechargeWallet: () => request<{ id: string; amount_paise: number; payment_url: string }>("/technicians/wallet/recharge/", "POST", {}),
 
   // Signed in
   me: () => request<Profile>("/technicians/me/"),

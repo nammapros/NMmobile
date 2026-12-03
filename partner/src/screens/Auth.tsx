@@ -1,29 +1,55 @@
 import React, { useState } from "react";
-import { Text, View } from "react-native";
-import { PrivacyLink } from "../account";
-import { api } from "../api";
+import { Image, Linking, Pressable, ScrollView, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
+import { PRIVACY_URL, api } from "../api";
 import { useI18n } from "../i18n";
-import { Button, Card, color, Field, H1, LangToggle, Muted, Notice, Screen, TopBar, useBack } from "../ui";
+import { Button, color, Field, H1, Header, LangToggle, Logo, Muted, Notice, Screen, Skyline, Txt, useBack } from "../ui";
 
+/** Splash-style welcome: logo, tagline, the partners photo and a wine panel with Get Started. */
 export function Welcome({ onLogin, onJoin, expired }: { onLogin: () => void; onJoin: () => void; expired?: boolean }) {
   const { t } = useI18n();
   return (
-    <Screen header={<TopBar title={t("appName")} right={<LangToggle />} />}>
-      <View style={{ alignItems: "center", marginVertical: 24 }}>
-        <View style={{ width: 84, height: 84, borderRadius: 22, backgroundColor: color.wine, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ color: color.white, fontSize: 48, fontWeight: "900", marginTop: -6 }}>n</Text>
+    <SafeAreaView style={{ flex: 1, backgroundColor: color.white }} edges={["top", "left", "right"]}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1 }} bounces={false}>
+        <View style={{ alignItems: "flex-end", paddingHorizontal: 16, paddingTop: 8 }}><LangToggle /></View>
+        <View style={{ alignItems: "center", gap: 6, paddingTop: 4 }}>
+          <Logo height={46} />
+          <Txt style={{ fontSize: 15, fontWeight: "600" }}>{t("tagline")}</Txt>
         </View>
-      </View>
-      {expired ? <Notice tone="warn" text={t("sessionExpired")} /> : null}
-      <Card>
-        <H1>{t("welcomeTitle")}</H1>
-        <Muted>{t("welcomeHint")}</Muted>
-        <Button title={t("login")} onPress={onLogin} />
-        <Button title={t("join")} kind="secondary" onPress={onJoin} />
-      </Card>
-      <PrivacyLink />
-    </Screen>
+        {expired ? <View style={{ paddingHorizontal: 20, paddingTop: 12 }}><Notice tone="warn" text={t("sessionExpired")} /></View> : null}
+
+        <View style={{ flex: 1, minHeight: 300, justifyContent: "flex-end", alignItems: "center", marginTop: 12 }}>
+          <View style={{ position: "absolute", top: 30, width: 260, height: 260, borderRadius: 130, backgroundColor: color.rose }} />
+          <Image source={require("../../assets/brand/partners.webp")} accessibilityIgnoresInvertColors
+            style={{ width: "92%", height: undefined, aspectRatio: 838 / 909, maxHeight: 380 }} resizeMode="contain" />
+        </View>
+
+        <View style={{ backgroundColor: color.wine, marginTop: -40, paddingTop: 54, paddingBottom: 36, paddingHorizontal: 28, gap: 6, alignItems: "center" }}>
+          <Svg width="100%" height={48} viewBox="0 0 100 20" preserveAspectRatio="none" style={{ position: "absolute", top: -1, left: 0, right: 0 }}>
+            <Path d="M0 0 L100 0 L100 6 Q50 24 0 6 Z" fill={color.white} />
+          </Svg>
+          <Txt style={{ color: color.white, fontSize: 24, fontWeight: "700", textAlign: "center" }}>{t("becomePartner")}</Txt>
+          <Txt style={{ color: "#f8d7df", fontSize: 14 }}>{t("moreWork")}</Txt>
+          <Button title={t("getStarted")} kind="light" iconRight="arrow-forward" onPress={onJoin} style={{ alignSelf: "stretch", marginTop: 14 }} />
+          <Pressable accessibilityRole="button" onPress={onLogin} style={{ paddingVertical: 12 }}>
+            <Txt style={{ color: color.white, fontWeight: "600", textDecorationLine: "underline" }}>{t("alreadyPartner")}</Txt>
+          </Pressable>
+          <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(PRIVACY_URL)}>
+            <Txt style={{ color: "#f8d7df", fontSize: 12 }}>{t("privacy")}</Txt>
+          </Pressable>
+          <View style={{ height: 40 }} />
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 60 }}>
+            <SkylineOnWine />
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
+}
+
+function SkylineOnWine() {
+  return <View style={{ flex: 1, opacity: 0.35 }}><Skyline height={60} opacity={1} /></View>;
 }
 
 const normalise = (phone: string) => {
@@ -39,7 +65,8 @@ export function Login({ onDone, onBack }: { onDone: () => void; onBack: () => vo
   const [devCode, setDevCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useBack(challenge ? () => { setChallenge(""); setCode(""); setDevCode(""); } : onBack);
+  const reset = () => { setChallenge(""); setCode(""); setDevCode(""); };
+  useBack(challenge ? reset : onBack);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -48,37 +75,37 @@ export function Login({ onDone, onBack }: { onDone: () => void; onBack: () => vo
   };
 
   return (
-    <Screen header={<TopBar title={t("appName")} right={<LangToggle />} />}>
-      <Card>
+    <Screen header={<Header logo onBack={challenge ? reset : onBack} right={<LangToggle />} />}>
+      <View style={{ gap: 4 }}>
         <H1>{t("welcomeBack")}</H1>
         <Muted>{t("signInHint")}</Muted>
-        <Field label={t("phone")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel"
-          textContentType="telephoneNumber" editable={!challenge} placeholder="98400 12345" />
-        {challenge ? (
-          <>
-            <Field label={t("code")} value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ""))} keyboardType="number-pad"
-              autoComplete="sms-otp" textContentType="oneTimeCode" maxLength={6} autoFocus />
-            {devCode ? <Notice tone="warn" text={`${t("devCode")}: ${devCode}`} /> : null}
-          </>
-        ) : null}
-        <Notice tone="error" text={error} />
-        {!challenge ? (
-          <Button title={t("sendCode")} busy={busy} disabled={phone.replace(/\D/g, "").length < 10}
-            onPress={() => run(async () => {
-              const r = await api.otpRequest(normalise(phone));
-              setChallenge(r.challenge_id);
-              // A test code is shown only in development builds, never in a store build.
-              setDevCode(__DEV__ ? r.development_code ?? "" : "");
-            })} />
-        ) : (
-          <>
-            <Button title={t("verifyCode")} busy={busy} disabled={code.length < 4}
-              onPress={() => run(async () => { await api.otpVerify(normalise(phone), challenge, code); onDone(); })} />
-            <Button title={t("changeNumber")} kind="ghost" onPress={() => { setChallenge(""); setCode(""); setDevCode(""); }} />
-          </>
-        )}
-        <Button title={t("back")} kind="ghost" onPress={onBack} />
-      </Card>
+      </View>
+      <Field label={t("phone")} icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel"
+        textContentType="telephoneNumber" editable={!challenge} />
+      {challenge ? (
+        <>
+          <Muted>{t("codeSentTo")} {phone}</Muted>
+          <Field label={t("code")} icon="keypad-outline" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ""))} keyboardType="number-pad"
+            autoComplete="sms-otp" textContentType="oneTimeCode" maxLength={6} autoFocus />
+          {devCode ? <Notice tone="warn" text={`${t("devCode")}: ${devCode}`} /> : null}
+        </>
+      ) : null}
+      <Notice tone="error" text={error} />
+      {!challenge ? (
+        <Button title={t("sendCode")} iconRight="arrow-forward" busy={busy} disabled={phone.replace(/\D/g, "").length < 10}
+          onPress={() => run(async () => {
+            const r = await api.otpRequest(normalise(phone));
+            setChallenge(r.challenge_id);
+            // A test code is shown only in development builds, never in a store build.
+            setDevCode(__DEV__ ? r.development_code ?? "" : "");
+          })} />
+      ) : (
+        <>
+          <Button title={t("verifyCode")} iconRight="arrow-forward" busy={busy} disabled={code.length < 4}
+            onPress={() => run(async () => { await api.otpVerify(normalise(phone), challenge, code); onDone(); })} />
+          <Button title={t("changeNumber")} kind="ghost" onPress={reset} />
+        </>
+      )}
     </Screen>
   );
 }

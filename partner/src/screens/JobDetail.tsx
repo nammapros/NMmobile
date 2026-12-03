@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Linking, Platform, Text, View } from "react-native";
+import { Alert, Linking, Platform, View } from "react-native";
 import { api, type CollectInfo, type Job, type JobAction } from "../api";
 import { useI18n } from "../i18n";
-import { Button, Card, color, Field, H1, H2, Label, LangToggle, Muted, Notice, Screen, TopBar, useBack } from "../ui";
+import { Button, Card, color, Field, H1, H2, Header, Label, LangToggle, Muted, Notice, Screen, Txt as Text, useBack } from "../ui";
 import { statusLabel, when } from "./Home";
 
 const rupees = (paise: number) =>
@@ -85,8 +85,7 @@ export function JobDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const finished = job?.status === "SERVICE_COMPLETED" || job?.status === "CANCELLED";
 
   return (
-    <Screen header={<TopBar title={t("appName")} right={<LangToggle />} />}>
-      <Button title={`← ${t("back")}`} kind="ghost" onPress={onBack} />
+    <Screen header={<Header title={job?.service ?? t("appName")} onBack={onBack} right={<LangToggle />} />}>
       {!job ? (error ? <><Notice tone="error" text={error} /><Button title={t("retry")} kind="secondary" onPress={() => { setError(""); void load(); }} /></>
         : <Muted>{t("loading")}</Muted>) : (
         <>
@@ -107,8 +106,8 @@ export function JobDetail({ id, onBack }: { id: string; onBack: () => void }) {
             {job.problem_description ? (<><Label>{t("problem")}</Label><Muted>{job.problem_description}</Muted></>) : null}
             {!finished && (
               <View style={{ flexDirection: "row", gap: 8 }}>
-                <Button style={{ flex: 1 }} title={`📞 ${t("call")}`} kind="secondary" onPress={() => void Linking.openURL(`tel:${job.customer.phone}`)} />
-                <Button style={{ flex: 1 }} title={`🧭 ${t("navigate")}`} kind="secondary" onPress={() => void Linking.openURL(mapsUrl(job))} />
+                <Button style={{ flex: 1 }} icon="call-outline" title={t("call")} kind="secondary" onPress={() => void Linking.openURL(`tel:${job.customer.phone}`)} />
+                <Button style={{ flex: 1 }} icon="navigate-outline" title={t("navigate")} kind="secondary" onPress={() => void Linking.openURL(mapsUrl(job))} />
               </View>
             )}
           </Card>
