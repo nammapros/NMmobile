@@ -29,6 +29,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
 import type { Service } from "../types";
+import { searchServices } from "../utils/search";
 
 export type GroupKey = "service" | "repair" | "install";
 
@@ -77,16 +78,10 @@ function matchesCategory(s: Service, targetSlug: string): boolean {
   if (target === "all") return true;
 
   if (target === "ac" || target === "air-conditioning") {
-    return (
-      cat === "ac" ||
-      cat === "air-conditioning" ||
-      slug === "ac" ||
-      slug.startsWith("ac-") ||
-      slug.includes("-ac-") ||
-      slug.endsWith("-ac") ||
-      slug.includes("foam-jet") ||
-      slug.includes("general-ac")
-    );
+    // Category only: slug matching pulled in carpenter services such as
+    // "carpenter-window-curtain-window-ac-frame-installation".
+    if (cat) return cat === "ac" || cat === "air-conditioning";
+    return slug === "ac" || slug.startsWith("ac-") || slug.includes("foam-jet") || slug.includes("general-ac");
   }
 
   if (target === "appliances" || target === "appliance-services") {
@@ -196,17 +191,6 @@ const ALL_CATEGORIES: CategoryMeta[] = [
   },
 ];
 
-const TRENDING_SEARCHES = [
-  { label: "Foam Jet AC", query: "foam jet", icon: "snow-outline" },
-  { label: "Water Tank Clean", query: "tank", icon: "water-outline" },
-  { label: "Washing Machine", query: "washing machine", icon: "refresh-outline" },
-  { label: "Switchboard & MCB", query: "electrician", icon: "flash-outline" },
-  { label: "Tap & Pipe Leak", query: "plumber", icon: "construct-outline" },
-  { label: "Sofa Deep Clean", query: "sofa", icon: "color-wand-outline" },
-  { label: "Mosquito Net Fit", query: "mosquito", icon: "grid-outline" },
-  { label: "Full House Clean", query: "cleaning", icon: "sparkles-outline" },
-];
-
 export function ServicesScreen() {
   const insets = useSafeAreaInsets();
   const {
@@ -271,24 +255,15 @@ export function ServicesScreen() {
 
   // Filtered Services for the selected category
   const filteredServices = useMemo(() => {
-    let list = services.filter((s) => s.is_active !== false);
+    const active = services.filter((s) => s.is_active !== false);
+
+    // A search looks across every service, whichever category was open.
+    if (debouncedQuery.trim()) return searchServices(active, debouncedQuery);
 
     if (selectedCategorySlug && selectedCategorySlug !== "all") {
-      list = list.filter((s) => matchesCategory(s, selectedCategorySlug));
+      return active.filter((s) => matchesCategory(s, selectedCategorySlug));
     }
-
-    const query = debouncedQuery.trim().toLowerCase();
-    if (query) {
-      list = list.filter(
-        (s) =>
-          s.name?.toLowerCase().includes(query) ||
-          s.summary?.toLowerCase().includes(query) ||
-          s.description?.toLowerCase().includes(query) ||
-          s.category_name?.toLowerCase().includes(query)
-      );
-    }
-
-    return list;
+    return active;
   }, [services, selectedCategorySlug, debouncedQuery]);
 
   const generalCategoryService = useMemo(() => {
@@ -424,11 +399,13 @@ export function ServicesScreen() {
           <View style={styles.searchBar}>
             <Ionicons name="search" size={17} color={colors.muted} />
             <TextInput
-              placeholder="Search services (e.g. Foam jet, inspection)…"
+              placeholder="Search for a service"
               placeholderTextColor={colors.subtle}
               value={localSearch}
               onChangeText={setLocalSearch}
               style={styles.searchInput}
+              returnKeyType="search"
+              autoCorrect={false}
               autoFocus
             />
             {Boolean(localSearch.length > 0) && (
@@ -445,69 +422,7 @@ export function ServicesScreen() {
         </View>
       )}
 
-      {/* ========================================================
-          MODE A: TRENDING SEARCHES & SUGGESTIONS (when search bar is focused)
-          ======================================================== */}
-      {Boolean(isSearchActive && !debouncedQuery) ? (
-        <ScrollView
-          style={styles.content}
-          contentContainerStyle={styles.suggestionsScrollContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Trending Searches Section */}
-          <View style={styles.suggestionsSection}>
-            <View style={styles.suggestionSectionHeader}>
-              <Ionicons name="flame" size={18} color={colors.primary} />
-              <Text style={styles.suggestionSectionTitle}>Trending Searches</Text>
-            </View>
-            <View style={styles.trendingChipsWrap}>
-              {TRENDING_SEARCHES.map((item, idx) => (
-                <Pressable
-                  key={idx}
-                  onPress={() => {
-                    setLocalSearch(item.query);
-                    setSearchQuery(item.query);
-                  }}
-                  style={styles.trendingChip}
-                  accessibilityRole="button"
-                  accessibilityLabel={item.label}
-                >
-                  <Ionicons name={item.icon as any} size={14} color={colors.primary} />
-                  <Text style={styles.trendingChipText}>{item.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-
-          {/* Quick Categories Section */}
-          <View style={styles.suggestionsSection}>
-            <Text style={styles.suggestionSectionTitle}>Browse Popular Categories</Text>
-            <View style={styles.suggestedCategoriesGrid}>
-              {ALL_CATEGORIES.slice(0, 6).map((cat) => (
-                <Pressable
-                  key={cat.slug}
-                  onPress={() => {
-                    handleSelectCategory(cat.slug);
-                    setIsSearchActive(false);
-                  }}
-                  style={styles.suggestedCategoryItem}
-                  accessibilityRole="button"
-                  accessibilityLabel={cat.label}
-                >
-                  <Image
-                    source={cat.icon}
-                    style={styles.suggestedCategoryImg}
-                    resizeMode="contain"
-                    fadeDuration={0}
-                  />
-                  <Text style={styles.suggestedCategoryText}>{cat.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        </ScrollView>
-      ) : Boolean(debouncedQuery) ? (
+      {Boolean(debouncedQuery) ? (
         /* ========================================================
            MODE SEARCH RESULTS: Flat matching results with spacing
            ======================================================== */
@@ -542,22 +457,8 @@ export function ServicesScreen() {
                 No services found for &ldquo;{debouncedQuery}&rdquo;
               </Text>
               <Text style={styles.emptySub}>
-                Try checking the spelling or browse these popular suggestions:
+                Check the spelling or try a different word, like the appliance or the problem.
               </Text>
-              <View style={styles.emptySuggestionsWrap}>
-                {TRENDING_SEARCHES.slice(0, 4).map((s, idx) => (
-                  <Pressable
-                    key={idx}
-                    onPress={() => {
-                      setLocalSearch(s.query);
-                      setSearchQuery(s.query);
-                    }}
-                    style={styles.emptySuggestionChip}
-                  >
-                    <Text style={styles.emptySuggestionText}>{s.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
             </View>
           }
         />
@@ -1137,73 +1038,6 @@ const styles = StyleSheet.create({
   },
 
   // Search Suggestions & Trending Styles
-  suggestionsScrollContent: {
-    padding: spacing.lg,
-    paddingBottom: 60,
-    gap: spacing.xl,
-  },
-  suggestionsSection: {
-    gap: spacing.md,
-  },
-  suggestionSectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  suggestionSectionTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: colors.ink,
-  },
-  trendingChipsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-  },
-  trendingChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    shadowColor: colors.ink,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  trendingChipText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.ink,
-  },
-  suggestedCategoriesGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.md,
-  },
-  suggestedCategoryItem: {
-    width: "30%",
-    backgroundColor: "transparent",
-    padding: spacing.xs,
-    alignItems: "center",
-    borderWidth: 0,
-    gap: 4,
-  },
-  suggestedCategoryImg: {
-    width: 48,
-    height: 48,
-  },
-  suggestedCategoryText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: colors.ink,
-    textAlign: "center",
-  },
   searchSummaryBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -1224,27 +1058,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
     color: colors.muted,
-  },
-  emptySuggestionsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
-    gap: spacing.sm,
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.md,
-  },
-  emptySuggestionChip: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-  },
-  emptySuggestionText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.primary,
   },
 
   // Needs section ("What service do you need?") from ps-mobile

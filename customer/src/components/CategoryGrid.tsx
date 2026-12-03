@@ -65,7 +65,6 @@ const HOME_TILES: CategoryTileDef[] = [
       { slug: "cctv", label: "CCTV", imageKey: "cctv" },
       { slug: "microwave-oven", label: "Microwave", imageKey: "microwave-oven" },
       { slug: "dishwasher", label: "Dishwasher", imageKey: "dishwasher" },
-      { slug: "chimney", label: "Chimney", imageKey: "appliance-services" },
     ],
   },
   {
@@ -331,9 +330,10 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xxl,
     maxHeight: "78%",
   },
+  // Taller sheet with roomier spacing: 9 appliances in a 3 x 3 grid.
   applianceModalSheet: {
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.md,
+    paddingHorizontal: spacing.lg,
+    minHeight: "58%",
     maxHeight: "90%",
   },
   sheetHandle: {
@@ -369,7 +369,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   applianceSubGridContent: {
-    paddingVertical: spacing.xs,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
   },
   // Left-aligned so a partly filled last row doesn't spread to the edges.
   subGrid: {
@@ -380,7 +381,7 @@ const styles = StyleSheet.create({
     marginHorizontal: -4,
   },
   applianceSubGrid: {
-    rowGap: spacing.sm,
+    rowGap: spacing.xxl,
   },
   subTile: {
     width: "33.333%",
@@ -389,7 +390,8 @@ const styles = StyleSheet.create({
     justifyContent: "flex-start",
   },
   applianceSubTile: {
-    width: "25%",
+    width: "33.333%",
+    paddingHorizontal: spacing.sm,
   },
   subTilePressed: {
     opacity: 0.65,
@@ -405,7 +407,9 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   applianceSubTileImageBox: {
-    maxWidth: 56,
+    width: "58%",
+    maxWidth: 62,
+    marginBottom: spacing.sm,
   },
   subTileImage: {
     width: "100%",
@@ -419,7 +423,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   applianceSubTileLabel: {
-    fontSize: 10.5,
-    lineHeight: 13,
+    fontSize: 12,
+    lineHeight: 15,
   },
 });

@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Dimensions,
   Image,
@@ -32,16 +32,6 @@ import type { Service } from "../types";
 // ============================================================================
 // STATIC DATA: Module-level singletons for 0ms instant render & zero re-allocations
 // ============================================================================
-const POPULAR_SEARCHES = [
-  "AC service",
-  "Washing machine",
-  "Fridge repair",
-  "Water tank cleaning",
-  "Sofa repair",
-  "Electrician",
-  "Plumber",
-  "Deep house cleaning",
-];
 
 const PRODUCT_CARD_WIDTH = Math.min(Dimensions.get("window").width * 0.4, 160);
 
@@ -70,18 +60,7 @@ export function HomeScreen() {
     openHomeSheet,
   } = useApp();
 
-  const [hintIndex, setHintIndex] = useState(0);
-  const [searchFocused, setSearchFocused] = useState(false);
   const [localSearch, setLocalSearch] = useState("");
-
-  // Rotating search placeholder hint every 2.5s (matching ps-mobile)
-  useEffect(() => {
-    if (activeTab !== "home") return;
-    const timer = setInterval(() => {
-      setHintIndex((prev) => (prev + 1) % POPULAR_SEARCHES.length);
-    }, 2500);
-    return () => clearInterval(timer);
-  }, [activeTab]);
 
   const activeAddressLine = selectedLocation
     ? [selectedLocation.locality, selectedLocation.city].filter(Boolean).join(", ")
@@ -94,11 +73,15 @@ export function HomeScreen() {
   const locationSubline =
     activeAddressLine && activeAddressLine !== locationHeading ? activeAddressLine : "Change location";
 
-  const handleQuickSearch = (query: string) => {
-    setSearchQuery(query);
-    setSearchFocused(false);
+  /** Opens the Services screen with results for the query across all services. */
+  const handleSearch = () => {
+    const query = localSearch.trim();
+    if (!query) return;
     Keyboard.dismiss();
+    setSelectedCategorySlug(null);
+    setSearchQuery(query);
     setActiveTab("services");
+    setLocalSearch("");
   };
 
   // Spotlight: exactly one full-width banner visible at a time.
@@ -109,7 +92,6 @@ export function HomeScreen() {
   const handleSelectCategory = (catSlug: string) => {
     setSelectedCategorySlug(catSlug);
     setSearchQuery("");
-    setSearchFocused(false);
     Keyboard.dismiss();
     setActiveTab("services");
   };
@@ -140,7 +122,6 @@ export function HomeScreen() {
     return services.slice(0, 8);
   }, [services]);
 
-  const showSearchPanel = searchFocused || localSearch.trim().length > 0;
 
   return (
     <ScrollView
@@ -208,22 +189,20 @@ export function HomeScreen() {
           </View>
         </View>
 
-        {/* Search Bar with Rotating Placeholder Hint (matching ps-mobile) */}
-        <View style={[styles.searchBarPill, showSearchPanel && styles.searchBarPillActive]}>
-          <Ionicons name="search" size={18} color={colors.muted} />
+        {/* Search bar: results open on the Services screen */}
+        <View style={styles.searchBarPill}>
+          <Pressable onPress={handleSearch} hitSlop={8} accessibilityRole="button" accessibilityLabel="Search">
+            <Ionicons name="search" size={18} color={colors.muted} />
+          </Pressable>
           <TextInput
             value={localSearch}
             onChangeText={setLocalSearch}
-            onFocus={() => setSearchFocused(true)}
-            placeholder={`Search for ‘${POPULAR_SEARCHES[hintIndex]}’`}
+            placeholder="Search for a service"
             placeholderTextColor="#78716C"
             style={styles.searchInput}
             returnKeyType="search"
-            onSubmitEditing={() => {
-              if (localSearch.trim()) {
-                handleQuickSearch(localSearch.trim());
-              }
-            }}
+            autoCorrect={false}
+            onSubmitEditing={handleSearch}
           />
           {Boolean(localSearch.length > 0) ? (
             <Pressable
@@ -235,36 +214,6 @@ export function HomeScreen() {
             </Pressable>
           ) : null}
         </View>
-
-        {/* Dropdown Search Suggestions Panel (matching ps-mobile) */}
-        {showSearchPanel && (
-          <View style={styles.searchPanelWrap}>
-            <View style={styles.panelHeaderRow}>
-              <Text style={styles.panelTitle}>Popular Searches</Text>
-              <Pressable
-                onPress={() => {
-                  setSearchFocused(false);
-                  setLocalSearch("");
-                  Keyboard.dismiss();
-                }}
-              >
-                <Text style={styles.panelCloseText}>Done</Text>
-              </Pressable>
-            </View>
-            <View style={styles.chipsWrap}>
-              {POPULAR_SEARCHES.map((query) => (
-                <Pressable
-                  key={query}
-                  onPress={() => handleQuickSearch(query)}
-                  style={styles.searchChip}
-                >
-                  <Ionicons name="trending-up" size={13} color={colors.primary} />
-                  <Text style={styles.searchChipText}>{query}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        )}
         </View>
       </View>
 
@@ -652,10 +601,6 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
-  searchBarPillActive: {
-    borderWidth: 1.5,
-    borderColor: colors.primaryDark,
-  },
   searchInput: {
     fontSize: 14,
     fontWeight: "500",
@@ -665,56 +610,6 @@ const styles = StyleSheet.create({
   },
 
   // Search Panel Dropdown (matching ps-mobile)
-  searchPanelWrap: {
-    backgroundColor: colors.white,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    marginTop: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  panelHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  panelTitle: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: colors.muted,
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-  },
-  panelCloseText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-  chipsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  searchChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: radii.pill,
-    backgroundColor: "#F5F3F1",
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  searchChipText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.heading,
-  },
 
   // Active Live Tracking Card
   activeBookingCard: {
