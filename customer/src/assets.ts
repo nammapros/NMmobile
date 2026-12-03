@@ -54,7 +54,7 @@ export const SpotlightAssets = [
     title: "Bathroom cleaning",
     subtitle: "Bring back your bathroom's shine",
     image: require("../assets/images/spotlight/bathroom-cleaning.webp"),
-    categorySlug: "cleaning",
+    categorySlug: "bathroom-cleaning",
   },
   {
     key: "washing-machine",
@@ -75,7 +75,7 @@ export const SpotlightAssets = [
     title: "Kitchen cleaning",
     subtitle: "Deep degreasing & surface sanitize",
     image: require("../assets/images/spotlight/kitchen-cleaning.webp"),
-    categorySlug: "cleaning",
+    categorySlug: "kitchen-cleaning",
   },
 ];
 
