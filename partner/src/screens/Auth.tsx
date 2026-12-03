@@ -1,10 +1,11 @@
 import React, { useState } from "react";
 import { Text, View } from "react-native";
+import { PrivacyLink } from "../account";
 import { api } from "../api";
 import { useI18n } from "../i18n";
-import { Button, Card, color, Field, H1, LangToggle, Muted, Notice, Screen, TopBar } from "../ui";
+import { Button, Card, color, Field, H1, LangToggle, Muted, Notice, Screen, TopBar, useBack } from "../ui";
 
-export function Welcome({ onLogin, onJoin }: { onLogin: () => void; onJoin: () => void }) {
+export function Welcome({ onLogin, onJoin, expired }: { onLogin: () => void; onJoin: () => void; expired?: boolean }) {
   const { t } = useI18n();
   return (
     <Screen header={<TopBar title={t("appName")} right={<LangToggle />} />}>
@@ -13,12 +14,14 @@ export function Welcome({ onLogin, onJoin }: { onLogin: () => void; onJoin: () =
           <Text style={{ color: color.white, fontSize: 48, fontWeight: "900", marginTop: -6 }}>n</Text>
         </View>
       </View>
+      {expired ? <Notice tone="warn" text={t("sessionExpired")} /> : null}
       <Card>
         <H1>{t("welcomeTitle")}</H1>
         <Muted>{t("welcomeHint")}</Muted>
         <Button title={t("login")} onPress={onLogin} />
         <Button title={t("join")} kind="secondary" onPress={onJoin} />
       </Card>
+      <PrivacyLink />
     </Screen>
   );
 }
@@ -36,6 +39,7 @@ export function Login({ onDone, onBack }: { onDone: () => void; onBack: () => vo
   const [devCode, setDevCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useBack(challenge ? () => { setChallenge(""); setCode(""); setDevCode(""); } : onBack);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -63,7 +67,8 @@ export function Login({ onDone, onBack }: { onDone: () => void; onBack: () => vo
             onPress={() => run(async () => {
               const r = await api.otpRequest(normalise(phone));
               setChallenge(r.challenge_id);
-              setDevCode(r.development_code ?? "");
+              // A test code is shown only in development builds, never in a store build.
+              setDevCode(__DEV__ ? r.development_code ?? "" : "");
             })} />
         ) : (
           <>

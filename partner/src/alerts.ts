@@ -1,14 +1,17 @@
+import Constants from "expo-constants";
+import * as Device from "expo-device";
 import { setAudioModeAsync, useAudioPlayer } from "expo-audio";
 import * as Notifications from "expo-notifications";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform, Vibration } from "react-native";
-import { api, type Offer } from "./api";
+import { api, setPushToken, type Offer } from "./api";
 
 /**
  * Job alerts while the app is open: checks for new offers every 10 seconds, rings the NammaPros ringtone on
  * loop (up to a minute) and vibrates. Offers go to every eligible partner at once; the first to accept wins.
  *
- * The "job-alerts" Android channel plays the same ringtone for push notifications once the server sends them.
+ * With the app closed or the phone locked, the server's push notification (sent to the token registered below)
+ * rings on the "job-alerts" Android channel with the same ringtone; opening it brings up the ringing pop-up.
  */
 export const JOB_CHANNEL = "job-alerts";
 const POLL_MS = 10000;
@@ -37,6 +40,23 @@ export async function askNotificationPermission() {
   if (current.granted) return true;
   const asked = await Notifications.requestPermissionsAsync();
   return asked.granted;
+}
+
+/**
+ * Registers this phone's Expo push token with the server (POST /api/devices/register/) so job offers reach the
+ * partner when the app is closed. Needs a real device, notification permission and the EAS project id; returns
+ * false (and changes nothing) when any of those is missing.
+ */
+export async function registerForPush(): Promise<boolean> {
+  if (Platform.OS === "web" || !Device.isDevice) return false;
+  const projectId =
+    (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId ?? Constants.easConfig?.projectId;
+  if (!projectId) return false;
+  if (!(await askNotificationPermission())) return false;
+  const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
+  await api.registerDevice(token, Platform.OS === "ios" ? "IOS" : "ANDROID");
+  setPushToken(token);
+  return true;
 }
 
 const isOpen = (o: Offer) => o.status === "OFFERED" && new Date(o.expires_at).getTime() > Date.now();
@@ -104,6 +124,14 @@ export function useJobAlerts(online: boolean) {
       if (active) void load();
     });
     return () => { clearTimeout(first); clearInterval(timer); sub.remove(); };
+  }, [online, load]);
+
+  // A push that arrives while the app is open, or a tap on one, checks for offers straight away.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const received = Notifications.addNotificationReceivedListener(() => { if (online) void load(); });
+    const tapped = Notifications.addNotificationResponseReceivedListener(() => { if (online) void load(); });
+    return () => { received.remove(); tapped.remove(); };
   }, [online, load]);
 
   useEffect(() => () => stopRing(), [stopRing]);

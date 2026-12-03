@@ -6,7 +6,10 @@ import { Platform } from "react-native";
 export const API_BASE =
   process.env.EXPO_PUBLIC_API_BASE_URL ??
   (Constants.expoConfig?.extra as { apiBaseUrl?: string } | undefined)?.apiBaseUrl ??
-  "https://nmpro.onrender.com";
+  "https://nammapros-api-production-177323361322.asia-southeast1.run.app";
+
+export const PRIVACY_URL =
+  (Constants.expoConfig?.extra as { privacyUrl?: string } | undefined)?.privacyUrl ?? "https://nammapros.com/privacy-policy";
 
 export type Profile = {
   id: string; display_name: string; phone_e164: string; city: string; experience_years: number;
@@ -19,11 +22,24 @@ export type Offer = {
   id: string; status: string; expires_at: string; booking_reference: string; service: string; package: string;
   start_at: string; end_at: string; zone: string; postal_code: string;
 };
+export type Quotation = {
+  id: string; status: string; labour_paise: number; parts_paise: number; tax_paise: number; total_paise: number; valid_until: string;
+  items: { description: string; quantity: number; unit_paise: number; total_paise: number }[];
+};
 export type Job = {
   id: string; status: string; booking_reference: string; service: string; package: string; start_at: string; end_at: string;
   zone: string; customer: { name: string; phone: string };
   address: { line_1: string; locality: string; city: string; postal_code: string; landmark: string; latitude?: number | null; longitude?: number | null };
   problem_description?: string;
+  booking_status?: string; payment_status?: string; pricing_model?: string;
+  inspection?: { reported_issue: string; diagnosis: string; work_recommended: string } | null;
+  quotations?: Quotation[];
+};
+/** Job steps the server accepts at /technicians/jobs/<id>/<action>/. */
+export type JobAction = "en-route" | "arrived" | "start-inspection" | "start-work";
+export type CollectInfo = {
+  service_due_paise: number; extra_work_due_paise: number; total_due_paise: number; payment_status: string;
+  can_collect: boolean; upi_uri: string; upi_payee: string;
 };
 export type JoinOptions = { skills: string[]; zones: { id: string; name: string; city: string; postal_code: string }[] };
 export type JoiningFee = {
@@ -67,8 +83,18 @@ export async function loadSession(): Promise<boolean> {
   return Boolean(tokens?.access);
 }
 
+/** Called once when the saved session can no longer be refreshed, so the app can go back to sign-in. */
+let sessionExpired: (() => void) | null = null;
+export function onSessionExpired(fn: (() => void) | null) { sessionExpired = fn; }
+
+/** The Expo push token registered for this sign-in, so sign-out can switch it off. */
+let pushToken: string | null = null;
+export function setPushToken(token: string | null) { pushToken = token; }
+
 export async function signOut() {
   const refresh = tokens?.refresh;
+  if (pushToken) await raw("/api/devices/register/", "DELETE", { token: pushToken }).catch(() => undefined);
+  pushToken = null;
   await writeTokens(null);
   if (refresh) await raw("/auth/logout/", "POST", { refresh }).catch(() => undefined);
 }
@@ -80,37 +106,50 @@ function errorMessage(payload: unknown): string | null {
   return (typeof field === "string" ? field : null) ?? p.error?.message ?? p.detail ?? null;
 }
 
+const OFFLINE = "No internet connection. Check your network and try again.";
+
 async function raw(path: string, method: string, body?: unknown, auth = true): Promise<Response> {
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
   const headers: Record<string, string> = { "X-NMPRO-Client": "partner-app", Accept: "application/json" };
   if (body && !isForm) headers["Content-Type"] = "application/json";
   if (auth && tokens?.access) headers.Authorization = `Bearer ${tokens.access}`;
   try {
-    return await fetch(`${API_BASE}/api/v1${path}`, {
+    // Most routes live under /api/v1; a few (device registration) sit directly under /api.
+    const url = path.startsWith("/api/") ? `${API_BASE}${path}` : `${API_BASE}/api/v1${path}`;
+    return await fetch(url, {
       method, headers, credentials: "omit",
       ...(body ? { body: isForm ? (body as FormData) : JSON.stringify(body) } : {}),
     });
   } catch {
-    throw new ApiError("No internet connection. Check your network and try again.", 0);
+    throw new ApiError(OFFLINE, 0);
   }
 }
 
-let refreshing: Promise<boolean> | null = null;
-async function refreshTokens(): Promise<boolean> {
-  if (!tokens?.refresh) return false;
-  refreshing ??= (async () => {
+/** "offline" keeps the saved session (a network blip must not sign the partner out); "expired" clears it. */
+type RefreshResult = "ok" | "expired" | "offline";
+let refreshing: Promise<RefreshResult> | null = null;
+async function refreshTokens(): Promise<RefreshResult> {
+  if (!tokens?.refresh) return "expired";
+  refreshing ??= (async (): Promise<RefreshResult> => {
     const res = await raw("/auth/refresh/", "POST", { refresh: tokens?.refresh }, false).catch(() => null);
-    if (!res || !res.ok) { await writeTokens(null); return false; }
+    if (!res || res.status >= 500) return "offline";
+    if (!res.ok) { await writeTokens(null); return "expired"; }
     const next = (await res.json()) as Tokens;
     await writeTokens({ access: next.access, refresh: next.refresh });
-    return true;
+    return "ok";
   })().finally(() => { refreshing = null; });
   return refreshing;
 }
 
 export async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const hadSession = Boolean(tokens?.access);
   let res = await raw(path, method, body);
-  if (res.status === 401 && (await refreshTokens())) res = await raw(path, method, body);
+  if (res.status === 401 && hadSession) {
+    const refreshed = await refreshTokens();
+    if (refreshed === "ok") res = await raw(path, method, body);
+    else if (refreshed === "expired") sessionExpired?.();
+    else throw new ApiError(OFFLINE, 0);
+  }
   if (!res.ok) {
     const payload = await res.json().catch(() => null);
     throw new ApiError(errorMessage(payload) ?? "Something went wrong. Please try again.", res.status);
@@ -160,4 +199,22 @@ export const api = {
     request<{ assignment_id?: string; status: string }>(`/technicians/job-offers/${id}/${action}/`, "POST"),
   jobs: () => request<{ jobs: Job[] }>("/technicians/jobs/"),
   job: (id: string) => request<Job>(`/technicians/jobs/${id}/`),
+
+  // Job flow after accepting: travel → inspect → quote (or fixed price) → start with the customer's OTP → complete → collect
+  jobAction: (id: string, action: JobAction, otp?: string) =>
+    request<{ id: string; status: string }>(`/technicians/jobs/${id}/${action}/`, "POST", otp ? { otp } : {}),
+  inspect: (id: string, body: { reported_issue: string; diagnosis: string; work_recommended: string; parts_required?: string; notes?: string }) =>
+    request<{ id: string }>(`/technicians/jobs/${id}/inspect/`, "POST", body),
+  quote: (id: string, body: { labour_paise: number; items: { description: string; quantity: number; unit_paise: number }[]; valid_until: string }) =>
+    request<Quotation>(`/technicians/jobs/${id}/quotation/`, "POST", body),
+  complete: (id: string, body: { checklist: string[]; parts_used?: string; work_notes: string }) =>
+    request<{ id: string; status: string }>(`/technicians/jobs/${id}/complete/`, "POST", body),
+  collectInfo: (id: string) => request<CollectInfo>(`/technicians/jobs/${id}/collect/`),
+  collect: (id: string, body: { method: "CASH" | "UPI"; amount_paise: number; upi_reference?: string }) =>
+    request<{ collected_paise: number; payment_status: string }>(`/technicians/jobs/${id}/collect/`, "POST", body),
+
+  // Push notifications and account
+  registerDevice: (token: string, platform: "ANDROID" | "IOS") =>
+    request<{ id: string }>("/api/devices/register/", "POST", { token, platform }),
+  requestDeletion: (reason = "") => request<{ id: string; status: string }>("/account/data-requests/", "POST", { reason }),
 };

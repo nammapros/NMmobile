@@ -1,5 +1,6 @@
 import React from "react";
 import { Text } from "react-native";
+import { AccountActions } from "../account";
 import type { JoiningFee } from "../api";
 import { useI18n } from "../i18n";
 import { Button, Card, color, H1, LangToggle, Muted, Notice, Screen, Steps, TopBar } from "../ui";
@@ -20,7 +21,7 @@ export function FeeScreen({ fee, firstJoin, onRefresh, onSignOut, busy }: {
         <Text style={{ fontSize: 40, fontWeight: "900", color: color.wine }}>{rupees(fee.amount_paise)}</Text>
         <Notice tone="warn" text={t("feeOffline")} />
         <Button title={t("checkAgain")} kind="secondary" busy={busy} onPress={onRefresh} />
-        <Button title={t("signOut")} kind="ghost" onPress={onSignOut} />
+        <AccountActions onSignOut={onSignOut} />
       </Card>
     </Screen>
   );
@@ -40,7 +41,7 @@ export function ReviewScreen({ inReview, note, onRefresh, onSignOut, busy }: {
         <Muted>{inReview ? t("reviewHint") : note}</Muted>
         {inReview && note ? <Muted>{note}</Muted> : null}
         <Button title={t("checkAgain")} kind="secondary" busy={busy} onPress={onRefresh} />
-        <Button title={t("signOut")} kind="ghost" onPress={onSignOut} />
+        <AccountActions onSignOut={onSignOut} />
       </Card>
     </Screen>
   );

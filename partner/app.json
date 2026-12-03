@@ -12,7 +12,8 @@
       "infoPlist": {
         "NSCameraUsageDescription": "Take photos of your Aadhaar, PAN and profile photo for verification.",
         "NSPhotoLibraryUsageDescription": "Choose photos of your documents for verification."
-      }
+      },
+      "buildNumber": "1"
     },
     "android": {
       "adaptiveIcon": {
@@ -27,6 +28,11 @@
         "CAMERA",
         "VIBRATE",
         "POST_NOTIFICATIONS"
+      ],
+      "versionCode": 1,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {
@@ -34,7 +40,13 @@
     },
     "plugins": [
       "expo-secure-store",
-      "expo-audio",
+      [
+        "expo-audio",
+        {
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
       [
         "expo-notifications",
         {
@@ -47,14 +59,27 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Take photos of your Aadhaar, PAN and profile photo for verification."
+          "cameraPermission": "Take photos of your Aadhaar, PAN and profile photo for verification.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-asset",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#800020"
         }
       ]
     ],
     "scheme": "nmpropartner",
     "primaryColor": "#800020",
     "extra": {
-      "apiBaseUrl": "https://nmpro.onrender.com"
-    }
+      "apiBaseUrl": "https://nammapros-api-production-177323361322.asia-southeast1.run.app",
+      "privacyUrl": "https://nammapros.com/privacy-policy"
+    },
+    "owner": "xenfirm"
   }
 }

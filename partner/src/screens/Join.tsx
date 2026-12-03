@@ -1,9 +1,9 @@
 import * as ImagePicker from "expo-image-picker";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Image, Platform, Pressable, Text, View } from "react-native";
 import { api, type JoinOptions, type PickedFile } from "../api";
 import { useI18n } from "../i18n";
-import { Button, Card, Chip, color, Field, H1, H2, Label, LangToggle, Muted, Notice, s, Screen, Steps, TopBar } from "../ui";
+import { Button, Card, Chip, color, Field, H1, H2, Label, LangToggle, Muted, Notice, s, Screen, Steps, TopBar, useBack } from "../ui";
 import { normalise } from "./Auth";
 
 type DocKey = "aadhaar_front" | "aadhaar_back" | "pan" | "photo";
@@ -73,7 +73,17 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => { api.joinOptions().then(setOptions).catch(() => setOptions({ skills: [], zones: [] })); }, []);
+  const [optionsError, setOptionsError] = useState(false);
+  const loadOptions = useCallback(() => {
+    setOptionsError(false);
+    setOptions(null);
+    api.joinOptions().then(setOptions).catch(() => {
+      setOptions({ skills: [], zones: [] });
+      setOptionsError(true);
+    });
+  }, []);
+  useEffect(() => { loadOptions(); }, [loadOptions]);
+  useBack(step === 2 ? () => setStep(1) : onBack);
   const cities = useMemo(() => Array.from(new Set((options?.zones ?? []).map((z) => z.city))).sort(), [options]);
   const cityZones = (options?.zones ?? []).filter((z) => z.city === city);
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -90,7 +100,7 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
 
   const pick = (key: DocKey) => async (camera: boolean) => {
     const f = await pickImage(camera, key);
-    if (f === "too-big") { setError("Each photo must be smaller than 5 MB."); return; }
+    if (f === "too-big") { setError(t("photoTooBig")); return; }
     if (f) { setError(""); setDocs((d) => ({ ...d, [key]: f })); }
   };
 
@@ -119,7 +129,7 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
               onPress={() => run(async () => {
                 const r = await api.joinOtp(normalise(phone));
                 setChallenge(r.challenge_id);
-                setDevCode(r.development_code ?? "");
+                setDevCode(__DEV__ ? r.development_code ?? "" : "");
               })} />
           ) : (
             <>
@@ -130,6 +140,12 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
             </>
           )}
 
+          {optionsError ? (
+            <>
+              <Notice tone="error" text={t("optionsFailed")} />
+              <Button title={t("retry")} kind="secondary" onPress={loadOptions} />
+            </>
+          ) : options === null ? <Muted>{t("loading")}</Muted> : null}
           <Label>{t("pickSkills")}</Label>
           <View style={s.chips}>
             {(options?.skills ?? []).map((c) => <Chip key={c} label={serviceName(c)} on={skills.includes(c)} onPress={() => setSkills(toggle(skills, c))} />)}

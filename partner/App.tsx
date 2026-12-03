@@ -1,8 +1,8 @@
 import { StatusBar } from "expo-status-bar";
 import React, { useCallback, useEffect, useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { setupNotifications } from "./src/alerts";
-import { api, ApiError, loadSession, signOut, type JoiningFee, type Profile } from "./src/api";
+import { registerForPush, setupNotifications } from "./src/alerts";
+import { api, ApiError, loadSession, onSessionExpired, signOut, type JoiningFee, type Profile } from "./src/api";
 import { I18nProvider } from "./src/i18n";
 import { Login, Welcome } from "./src/screens/Auth";
 import { Home } from "./src/screens/Home";
@@ -18,7 +18,7 @@ import { Loading } from "./src/ui";
  */
 type Route =
   | { name: "loading" }
-  | { name: "welcome" } | { name: "login" } | { name: "join" }
+  | { name: "welcome"; expired?: boolean } | { name: "login" } | { name: "join" }
   | { name: "fee"; fee: JoiningFee; firstJoin: boolean }
   | { name: "locked"; inReview: boolean; note: string }
   | { name: "home"; profile: Profile }
@@ -34,6 +34,7 @@ function Root() {
     try {
       await api.jobs();  // opens only for approved partners with app access
       setRoute({ name: "home", profile: await api.me() });
+      registerForPush().catch(() => undefined);  // job offers reach the phone with the app closed
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         setRoute({ name: "welcome" });
@@ -47,6 +48,12 @@ function Root() {
     } finally {
       setBusy(false);
     }
+  }, []);
+
+  // A session that can no longer be refreshed sends the partner back to sign in, from any screen.
+  useEffect(() => {
+    onSessionExpired(() => setRoute({ name: "welcome", expired: true }));
+    return () => onSessionExpired(null);
   }, []);
 
   useEffect(() => {
@@ -67,7 +74,7 @@ function Root() {
 
   switch (route.name) {
     case "loading": return <Loading />;
-    case "welcome": return <Welcome onLogin={() => setRoute({ name: "login" })} onJoin={() => setRoute({ name: "join" })} />;
+    case "welcome": return <Welcome expired={route.expired} onLogin={() => setRoute({ name: "login" })} onJoin={() => setRoute({ name: "join" })} />;
     case "login": return <Login onDone={() => void resolve()} onBack={() => setRoute({ name: "welcome" })} />;
     case "join": return <Join onSubmitted={() => void resolve()} onBack={() => setRoute({ name: "welcome" })} />;
     case "fee": return <FeeScreen fee={route.fee} firstJoin={route.firstJoin} busy={busy} onRefresh={() => void resolve()} onSignOut={() => void doSignOut()} />;

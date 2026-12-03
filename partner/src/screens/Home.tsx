@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Modal, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { askNotificationPermission, useJobAlerts } from "../alerts";
+import { AccountActions } from "../account";
+import { askNotificationPermission, registerForPush, useJobAlerts } from "../alerts";
 import { api, ApiError, type Job, type Offer, type Profile } from "../api";
-import { useI18n } from "../i18n";
+import { useI18n, type TextKey } from "../i18n";
 import { Button, Card, color, H1, H2, LangToggle, Muted, Notice, s, TopBar } from "../ui";
 
 const DONE = ["SERVICE_COMPLETED", "CANCELLED"];
@@ -14,6 +15,13 @@ export function when(iso: string, lang: string, today: string) {
   const locale = lang === "ta" ? "ta-IN" : "en-IN";
   const day = isToday ? today : d.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" });
   return `${day} · ${d.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}`;
+}
+
+/** "IN_PROGRESS" → "Work in progress" (falls back to the raw status for anything new from the server). */
+export function statusLabel(status: string, t: (k: TextKey) => string) {
+  const key = `status_${status}` as TextKey;
+  const text = t(key);
+  return text ?? status;
 }
 
 export function Home({ profile, onOpenJob, onSignOut }: { profile: Profile; onOpenJob: (id: string) => void; onSignOut: () => void }) {
@@ -41,7 +49,10 @@ export function Home({ profile, onOpenJob, onSignOut }: { profile: Profile; onOp
     setBusy(true);
     setMessage(null);
     try {
-      if (next) await askNotificationPermission().catch(() => false);
+      if (next) {
+        await askNotificationPermission().catch(() => false);
+        registerForPush().catch(() => undefined);
+      }
       const p = await api.setOnline(next);
       setOnline(p.is_online);
       if (!next) alerts.close();
@@ -75,7 +86,8 @@ export function Home({ profile, onOpenJob, onSignOut }: { profile: Profile; onOp
     void alerts.reload();
   };
 
-  const upcoming = (jobs ?? []).filter((j) => !DONE.includes(j.status)).sort((a, b) => +new Date(a.start_at) - +new Date(b.start_at));
+  // Completed jobs stay listed until they are paid, so the partner can still collect at the visit.
+  const upcoming = (jobs ?? []).filter((j) => !DONE.includes(j.status) || (j.status === "SERVICE_COMPLETED" && j.payment_status !== "PAID")).sort((a, b) => +new Date(a.start_at) - +new Date(b.start_at));
 
   return (
     <SafeAreaView style={s.safe} edges={["top", "left", "right"]}>
@@ -102,10 +114,16 @@ export function Home({ profile, onOpenJob, onSignOut }: { profile: Profile; onOp
             <Card>
               <Text style={{ fontWeight: "800", color: color.wine }}>{when(j.start_at, lang, t("today"))}</Text>
               <Text style={{ fontSize: 18, fontWeight: "800", color: color.ink }}>{j.service}</Text>
+              <Text style={{ fontWeight: "700", color: color.muted }}>{statusLabel(j.status, t)}</Text>
               <Muted>{j.package} · {j.address.locality}, {j.address.city}</Muted>
             </Card>
           </Pressable>
         ))}
+
+        <H2>{t("account")}</H2>
+        <Card>
+          <AccountActions onSignOut={onSignOut} />
+        </Card>
       </ScrollView>
 
       {/* Ringing job pop-up */}

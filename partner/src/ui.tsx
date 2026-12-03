@@ -1,6 +1,6 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
-  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   type PressableProps, type StyleProp, type TextInputProps, type ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -103,6 +103,22 @@ export function Steps({ step }: { step: 1 | 2 | 3 | 4 }) {
       })}
     </View>
   );
+}
+
+/** Android back button: run `onBack` instead of closing the app while this screen is shown. */
+export function useBack(onBack: (() => void) | null) {
+  const ref = useRef(onBack);
+  useEffect(() => { ref.current = onBack; });
+  const enabled = Boolean(onBack);
+  useEffect(() => {
+    if (!enabled) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!ref.current) return false;
+      ref.current();
+      return true;
+    });
+    return () => sub.remove();
+  }, [enabled]);
 }
 
 export function Loading() {
