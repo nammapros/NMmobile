@@ -2,10 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
-  Keyboard,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -17,29 +14,42 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import * as Location from "expo-location";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { api, ApiError } from "../api";
 import { getServiceListImage } from "../assets";
+import { AddressFormModal } from "../components/AddressFormModal";
+import { InAppPageModal, type InAppPage } from "../components/InAppPageModal";
 import { RazorpayCheckout, type RazorpayOrder, type RazorpaySuccess } from "../components/RazorpayCheckout";
 import { formatInr } from "../components/ServiceCard";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { LEGAL } from "../config";
 import { MAX_ITEM_QUANTITY, useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
-import type { Address, Booking, Hold, Quote, ResolvedLocation, Slot } from "../types";
+import type { Address, Booking, Hold, Quote, Slot } from "../types";
 import { displayIndianPhoneNumber } from "../utils/phone";
-import { groupSlotsByDay, formatSlotTime, formatSlotDayLong, newIdempotencyKey } from "../utils/checkout";
+import {
+  formatSlotDayLong,
+  formatSlotTime,
+  groupSlotsByDay,
+  groupSlotsByDayPart,
+  newIdempotencyKey,
+  type DayPart,
+} from "../utils/checkout";
 
 export type CheckoutStep = "cart" | "slot" | "confirmed";
-
-/** Cities NammaPros serves; both are in Tamil Nadu. */
-const STATE_FOR_CITY: Record<string, string> = { Chennai: "Tamil Nadu", Coimbatore: "Tamil Nadu" };
 
 function errorMessage(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message && !err.message.startsWith("Request failed")) return err.message;
   return fallback;
 }
+
+const TIME_GAP = 10;
+
+const DAY_PART_ICON: Record<DayPart, React.ComponentProps<typeof Ionicons>["name"]> = {
+  Morning: "partly-sunny-outline",
+  Afternoon: "sunny-outline",
+  Evening: "moon-outline",
+};
 
 export function CartModal() {
   const {
@@ -49,8 +59,6 @@ export function CartModal() {
     cartTotalPaise,
     updateQuantity,
     clearCart,
-    selectedCity,
-    selectedPincode,
     setActiveTab,
     user,
     setIsAuthOpen,
@@ -58,10 +66,10 @@ export function CartModal() {
     selectedAddressId,
     setSelectedAddressId,
     addSavedAddress,
+    replaceSavedAddress,
     refreshAddresses,
     setActiveTrackingBooking,
     notifyBookingsChanged,
-    selectedLocation,
   } = useApp();
 
   const [currentStep, setCurrentStep] = useState<CheckoutStep>("cart");
@@ -78,46 +86,28 @@ export function CartModal() {
   const [message, setMessage] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
 
-  // Address picker / form
+  // Address picker + add / edit form
   const [showAddressPicker, setShowAddressPicker] = useState(false);
-  const [showAddAddressForm, setShowAddAddressForm] = useState(false);
-  const [savingAddress, setSavingAddress] = useState(false);
-  const [addrName, setAddrName] = useState("");
-  const [addrHouse, setAddrHouse] = useState("");
-  const [addrStreet, setAddrStreet] = useState("");
-  const [addrLocality, setAddrLocality] = useState("");
-  const [addrLandmark, setAddrLandmark] = useState("");
-  const [addrPincode, setAddrPincode] = useState("");
-  // Address detected from GPS in this form (coordinates are saved with the address).
-  const [gpsLocation, setGpsLocation] = useState<ResolvedLocation | null>(null);
-  const [locating, setLocating] = useState(false);
-  const [locateError, setLocateError] = useState<string | null>(null);
+  const [addressFormOpen, setAddressFormOpen] = useState(false);
+  const [editingAddress, setEditingAddress] = useState<Address | null>(null);
 
-  // Keyboard: the address panel moves to the top so its fields stay visible.
-  const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
-  useEffect(() => {
-    const showEvt = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-    const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-    const show = Keyboard.addListener(showEvt, (e) => setKeyboardHeight(e.endCoordinates?.height ?? 0));
-    const hide = Keyboard.addListener(hideEvt, () => setKeyboardHeight(0));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-  const keyboardOpen = keyboardHeight > 0;
-  // Space for the form between the panel header and the keyboard.
-  const addressFormMaxHeight = keyboardOpen
-    ? Math.max(160, windowHeight - keyboardHeight - insets.top - 140)
-    : 420;
+  // Policy pages open inside the app
+  const [webPage, setWebPage] = useState<InAppPage | null>(null);
+
+  // Slot picker: the time is chosen first, then held when the customer taps Continue.
+  const [pickedSlot, setPickedSlot] = useState<Slot | null>(null);
+  const { width: windowWidth } = useWindowDimensions();
 
   // Confirm + payment
   const idempotencyKey = useRef<string>(newIdempotencyKey());
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pendingBooking, setPendingBooking] = useState<Booking | null>(null);
   const [paymentOrder, setPaymentOrder] = useState<RazorpayOrder | null>(null);
+  // Razorpay order already created for the pending booking. The backend won't
+  // create a second one while the first is open, so retries reuse this order.
+  const [cachedOrder, setCachedOrder] = useState<{ bookingId: string; order: RazorpayOrder; expiresAt: number } | null>(
+    null
+  );
   const [payNote, setPayNote] = useState<string | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null);
 
@@ -172,6 +162,7 @@ export function CartModal() {
     setQuote(null);
     setSelectedSlot(null);
     setPendingBooking(null);
+    setCachedOrder(null);
     setPayNote(null);
   }
 
@@ -185,7 +176,6 @@ export function CartModal() {
     if (paymentOrder) return; // Razorpay sheet handles its own back.
     if (showAddressPicker) {
       setShowAddressPicker(false);
-      setShowAddAddressForm(false);
       return;
     }
     if (currentStep === "slot") setCurrentStep("cart");
@@ -193,99 +183,29 @@ export function CartModal() {
   };
 
   // ---------------------------------------------------------------- addresses
-  const openAddAddress = () => {
-    setAddrName(user?.name || "");
-    // Pre-fill from the place picked in location search (Google Maps via backend).
-    const loc = selectedLocation;
-    setAddrHouse(loc?.house_flat || "");
-    setAddrStreet(loc?.street || "");
-    setAddrLocality(loc?.locality || "");
-    setAddrPincode(loc?.postal_code || selectedPincode || "");
-    setGpsLocation(null);
-    setLocateError(null);
-    setShowAddAddressForm(true);
+  const openAddressForm = (addr: Address | null) => {
+    setEditingAddress(addr);
+    setAddressFormOpen(true);
   };
 
-  /** Fills the form from the phone's GPS via the backend's Google Maps reverse geocoding. */
-  const handleUseCurrentLocation = async () => {
-    setLocating(true);
-    setLocateError(null);
-    try {
-      const perm = await Location.requestForegroundPermissionsAsync();
-      if (perm.status !== "granted") {
-        setLocateError("Allow location access to fill your address automatically, or type it below.");
-        return;
-      }
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      const loc = await api.locationReverseGeocode(pos.coords.latitude, pos.coords.longitude);
-      setGpsLocation({
-        ...loc,
-        latitude: loc.latitude ?? pos.coords.latitude,
-        longitude: loc.longitude ?? pos.coords.longitude,
-      });
-      if (loc.house_flat) setAddrHouse(loc.house_flat);
-      if (loc.street) setAddrStreet(loc.street);
-      if (loc.locality) setAddrLocality(loc.locality);
-      if (loc.postal_code) setAddrPincode(loc.postal_code);
-      if (loc.city && loc.city.toLowerCase() !== selectedCity.toLowerCase()) {
-        setLocateError(`This location is in ${loc.city}. NammaPros serves Chennai and Coimbatore.`);
-      }
-    } catch (err) {
-      setLocateError(errorMessage(err, "Couldn't detect your location. Please type your address."));
-    } finally {
-      setLocating(false);
+  const handleAddressSaved = (saved: Address) => {
+    if (editingAddress) {
+      replaceSavedAddress(saved);
+      // An edited address may change price / serviceability: drop any held slot.
+      if (saved.id === activeAddress?.id) resetBooking();
+    } else {
+      addSavedAddress(saved);
     }
-  };
-
-  const handleCreateNewAddress = async () => {
-    const pin = addrPincode.trim();
-    if (!addrName.trim() || !addrHouse.trim() || !addrStreet.trim() || !addrLocality.trim()) {
-      Alert.alert("Missing details", "Please fill in name, house/flat, street and area.");
-      return;
-    }
-    if (!/^\d{6}$/.test(pin)) {
-      Alert.alert("Invalid PIN code", "Please enter a 6-digit PIN code.");
-      return;
-    }
-    setSavingAddress(true);
-    try {
-      const created = await api.createAddress({
-        label: "Home",
-        contact_name: addrName.trim(),
-        contact_phone: user?.phone_e164 || "",
-        house_flat: addrHouse.trim(),
-        street: addrStreet.trim(),
-        locality: addrLocality.trim(),
-        city: selectedCity,
-        state: STATE_FOR_CITY[selectedCity] ?? "Tamil Nadu",
-        postal_code: pin,
-        ...(addrLandmark.trim() ? { landmark: addrLandmark.trim() } : {}),
-        // Map coordinates help dispatch, but only when the PIN still matches the searched place.
-        ...(gpsLocation?.latitude != null && gpsLocation.postal_code === pin
-          ? { latitude: gpsLocation.latitude, longitude: gpsLocation.longitude }
-          : selectedLocation?.latitude != null && selectedLocation.postal_code === pin
-            ? { latitude: selectedLocation.latitude, longitude: selectedLocation.longitude }
-            : {}),
-        is_default: savedAddresses.length === 0,
-      });
-      addSavedAddress(created);
-      setShowAddAddressForm(false);
-      setShowAddressPicker(false);
-      setAddrHouse("");
-      setAddrStreet("");
-      setAddrLocality("");
-      setAddrLandmark("");
-    } catch (err) {
-      Alert.alert("Could not save address", errorMessage(err, "Please check the details and try again."));
-    } finally {
-      setSavingAddress(false);
-    }
+    setSelectedAddressId(saved.id);
+    setAddressFormOpen(false);
+    setShowAddressPicker(false);
   };
 
   // -------------------------------------------------------------------- slots
   const openSlotPicker = async () => {
     if (!primary || !activeAddress) return;
     setCurrentStep("slot");
+    setPickedSlot(selectedSlot);
     setSlotsLoading(true);
     setSlotsError(null);
     try {
@@ -337,6 +257,7 @@ export function CartModal() {
     setCurrentStep("confirmed");
     setPendingBooking(null);
     setPaymentOrder(null);
+    setCachedOrder(null);
     setHold(null);
     setQuote(null);
     setSelectedSlot(null);
@@ -344,11 +265,24 @@ export function CartModal() {
     notifyBookingsChanged();
   };
 
+  /** The Razorpay order already opened for this booking, while it is still valid. */
+  const reusableOrder = (target: Booking | null): RazorpayOrder | null =>
+    target && cachedOrder && cachedOrder.bookingId === target.id && cachedOrder.expiresAt > Date.now()
+      ? cachedOrder.order
+      : null;
+
   const openPayment = async (target: Booking) => {
-    setIsSubmitting(true);
     setPayNote(null);
+    const existing = reusableOrder(target);
+    if (existing) {
+      setPaymentOrder(existing);
+      return;
+    }
+    setIsSubmitting(true);
     try {
       const order = await api.paymentOrder(target.id);
+      const expiresAt = order.expires_at ? new Date(order.expires_at).getTime() : Date.now() + 15 * 60000;
+      setCachedOrder({ bookingId: target.id, order, expiresAt: Number.isNaN(expiresAt) ? Date.now() + 15 * 60000 : expiresAt });
       setPaymentOrder(order);
     } catch (err) {
       setPayNote(errorMessage(err, "Payment could not open right now. Please try again."));
@@ -395,13 +329,20 @@ export function CartModal() {
 
   const handlePaymentDismiss = (failure?: string) => {
     setPaymentOrder(null);
-    setPayNote(failure ?? "Payment window closed. Check the status before trying again.");
+    setPayNote(
+      failure
+        ? `${failure} You can try again.`
+        : "Payment not completed. Tap the pay button to try again."
+    );
   };
 
   const handleConfirm = async () => {
     if (!hold || !quote) return;
     if (pendingBooking) {
-      if (pendingBooking.payment_attempt_unresolved) return refreshPaymentStatus(pendingBooking);
+      // Same order can be reopened any time; without it, a started checkout must be checked first.
+      if (!reusableOrder(pendingBooking) && pendingBooking.payment_attempt_unresolved) {
+        return refreshPaymentStatus(pendingBooking);
+      }
       return openPayment(pendingBooking);
     }
     setIsSubmitting(true);
@@ -458,9 +399,9 @@ export function CartModal() {
       : !quote
         ? "Select slot"
         : pendingBooking
-          ? pendingBooking.payment_attempt_unresolved
+          ? pendingBooking.payment_attempt_unresolved && !reusableOrder(pendingBooking)
             ? "Check payment status"
-            : `Retry payment ${formatInr(payNow)}`
+            : `Pay ${formatInr(payNow)}`
           : payNow > 0
             ? `Confirm & pay ${balanceAfterService > 0 ? "advance " : ""}${formatInr(payNow)}`
             : "Confirm booking";
@@ -468,8 +409,7 @@ export function CartModal() {
   const onPrimaryAction = () => {
     if (!user) return setIsAuthOpen(true);
     if (!activeAddress) {
-      setShowAddressPicker(true);
-      openAddAddress();
+      openAddressForm(null);
       return;
     }
     if (!quote) return void openSlotPicker();
@@ -478,6 +418,9 @@ export function CartModal() {
 
   const slotDays = groupSlotsByDay(slots);
   const daySlots = slotDays.find((d) => d.key === selectedDayKey)?.slots ?? [];
+  const daySlotGroups = groupSlotsByDayPart(daySlots);
+  // Three equal time pills per row: screen width minus page padding (2 × md) and two gaps.
+  const timePillWidth = Math.floor((windowWidth - spacing.md * 2 - TIME_GAP * 2) / 3);
 
   return (
     <Modal
@@ -668,7 +611,9 @@ export function CartModal() {
                       <Text style={styles.cancellationBody}>
                         Cancellation and rescheduling terms depend on the service and are shown on your booking.
                       </Text>
-                      <Pressable onPress={() => Linking.openURL(LEGAL.cancellationPolicyUrl)}>
+                      <Pressable
+                        onPress={() => setWebPage({ title: "Cancellation Policy", url: LEGAL.cancellationPolicyUrl })}
+                      >
                         <Text style={styles.readPolicyLink}>Read full policy</Text>
                       </Pressable>
                     </View>
@@ -724,7 +669,7 @@ export function CartModal() {
                   >
                     <Text style={styles.brandActionBtnText}>{primaryActionLabel}</Text>
                   </Pressable>
-                  {Boolean(pendingBooking) && !pendingBooking?.payment_attempt_unresolved && (
+                  {Boolean(pendingBooking) && (
                     <Pressable onPress={() => pendingBooking && refreshPaymentStatus(pendingBooking)}>
                       <Text style={[styles.readPolicyLink, { textAlign: "center", marginTop: 6 }]}>
                         Already paid? Check status
@@ -734,9 +679,16 @@ export function CartModal() {
                   {Boolean(quote) && (
                     <Text style={styles.legalDisclaimer}>
                       By proceeding, you agree to our{" "}
-                      <Text style={extra.link} onPress={() => Linking.openURL(LEGAL.termsUrl)}>Terms</Text>,{" "}
-                      <Text style={extra.link} onPress={() => Linking.openURL(LEGAL.privacyPolicyUrl)}>Privacy Policy</Text> and{" "}
-                      <Text style={extra.link} onPress={() => Linking.openURL(LEGAL.cancellationPolicyUrl)}>
+                      <Text style={extra.link} onPress={() => setWebPage({ title: "Terms and Conditions", url: LEGAL.termsUrl })}>
+                        Terms
+                      </Text>,{" "}
+                      <Text style={extra.link} onPress={() => setWebPage({ title: "Privacy Policy", url: LEGAL.privacyPolicyUrl })}>
+                        Privacy Policy
+                      </Text> and{" "}
+                      <Text
+                        style={extra.link}
+                        onPress={() => setWebPage({ title: "Cancellation Policy", url: LEGAL.cancellationPolicyUrl })}
+                      >
                         Cancellation Policy
                       </Text>
                       .
@@ -747,22 +699,13 @@ export function CartModal() {
 
               {/* Address picker */}
               {Boolean(showAddressPicker) && (
-                <View
-                  style={[
-                    styles.addressModalBackdrop,
-                    keyboardOpen && { justifyContent: "flex-start", paddingTop: insets.top + spacing.md },
-                  ]}
-                >
-                  <View style={[styles.addressModalBox, keyboardOpen && styles.addressModalBoxTop]}>
+                <View style={styles.addressModalBackdrop}>
+                  <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowAddressPicker(false)} />
+                  <View style={styles.addressModalBox}>
                     <View style={styles.addressModalHeader}>
-                      <Text style={styles.addressModalTitle}>
-                        {showAddAddressForm ? "Add address" : "Select Address"}
-                      </Text>
+                      <Text style={styles.addressModalTitle}>Select Address</Text>
                       <Pressable
-                        onPress={() => {
-                          setShowAddressPicker(false);
-                          setShowAddAddressForm(false);
-                        }}
+                        onPress={() => setShowAddressPicker(false)}
                         accessibilityRole="button"
                         accessibilityLabel="Close"
                       >
@@ -770,89 +713,55 @@ export function CartModal() {
                       </Pressable>
                     </View>
 
-                    {!showAddAddressForm ? (
-                      <>
-                        <ScrollView style={{ maxHeight: 220 }}>
-                          {savedAddresses.length === 0 && (
-                            <Text style={extra.note}>No saved addresses yet.</Text>
-                          )}
-                          {savedAddresses.map((addr) => {
-                            const isSelected = activeAddress?.id === addr.id;
-                            return (
-                              <Pressable
-                                key={addr.id}
-                                onPress={() => {
-                                  setSelectedAddressId(addr.id);
-                                  setShowAddressPicker(false);
-                                }}
-                                style={[styles.addressChoiceCard, isSelected && styles.addressChoiceCardActive]}
-                              >
-                                <Ionicons
-                                  name={isSelected ? "radio-button-on" : "radio-button-off"}
-                                  size={18}
-                                  color={isSelected ? colors.primary : colors.muted}
-                                />
-                                <View style={{ flex: 1 }}>
-                                  <Text style={styles.addressChoiceLabel}>{addr.label || "Home"}</Text>
-                                  <Text style={styles.addressChoiceText}>{addr.line_1}</Text>
-                                </View>
-                              </Pressable>
-                            );
-                          })}
-                        </ScrollView>
-                        <Pressable onPress={openAddAddress} style={styles.addNewAddrBtn}>
-                          <Ionicons name="add" size={18} color={colors.primary} />
-                          <Text style={styles.addNewAddrBtnText}>Add New Address</Text>
-                        </Pressable>
-                      </>
-                    ) : (
-                      <ScrollView style={{ maxHeight: addressFormMaxHeight }} keyboardShouldPersistTaps="handled">
-                        <View style={{ marginTop: 10, gap: 8 }}>
+                    <ScrollView style={{ maxHeight: 320 }}>
+                      {savedAddresses.length === 0 && <Text style={extra.note}>No saved addresses yet.</Text>}
+                      {savedAddresses.map((addr) => {
+                        const isSelected = activeAddress?.id === addr.id;
+                        return (
                           <Pressable
-                            onPress={handleUseCurrentLocation}
-                            disabled={locating}
-                            style={[styles.useLocationBtn, locating && { opacity: 0.6 }]}
-                            accessibilityRole="button"
-                            accessibilityLabel="Use my current location"
+                            key={addr.id}
+                            onPress={() => {
+                              setSelectedAddressId(addr.id);
+                              setShowAddressPicker(false);
+                            }}
+                            style={[styles.addressChoiceCard, isSelected && styles.addressChoiceCardActive]}
                           >
-                            {locating ? (
-                              <ActivityIndicator size="small" color={colors.primary} />
-                            ) : (
-                              <Ionicons name="locate" size={18} color={colors.primary} />
-                            )}
-                            <Text style={styles.useLocationText}>
-                              {locating ? "Detecting your address…" : "Use my current location"}
-                            </Text>
+                            <Ionicons
+                              name={isSelected ? "radio-button-on" : "radio-button-off"}
+                              size={18}
+                              color={isSelected ? colors.primary : colors.muted}
+                            />
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.addressChoiceLabel}>{addr.label || "Home"}</Text>
+                              <Text style={styles.addressChoiceText}>
+                                {[addr.line_1, addr.locality, addr.postal_code].filter(Boolean).join(", ")}
+                              </Text>
+                            </View>
+                            <Pressable
+                              onPress={() => openAddressForm(addr)}
+                              hitSlop={10}
+                              style={styles.addressEditBtn}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Edit ${addr.label || "address"}`}
+                            >
+                              <Ionicons name="create-outline" size={16} color={colors.primary} />
+                              <Text style={styles.addressEditText}>Edit</Text>
+                            </Pressable>
                           </Pressable>
-                          {Boolean(locateError) && <Text style={extra.note}>{locateError}</Text>}
-                          <TextInput placeholder="Contact name" placeholderTextColor={colors.subtle} value={addrName} onChangeText={setAddrName} style={styles.newAddrInput} autoComplete="name" />
-                          <TextInput placeholder="House / Flat no." placeholderTextColor={colors.subtle} value={addrHouse} onChangeText={setAddrHouse} style={styles.newAddrInput} />
-                          <TextInput placeholder="Street" placeholderTextColor={colors.subtle} value={addrStreet} onChangeText={setAddrStreet} style={styles.newAddrInput} />
-                          <TextInput placeholder="Area / Locality" placeholderTextColor={colors.subtle} value={addrLocality} onChangeText={setAddrLocality} style={styles.newAddrInput} />
-                          <TextInput placeholder="Landmark (optional)" placeholderTextColor={colors.subtle} value={addrLandmark} onChangeText={setAddrLandmark} style={styles.newAddrInput} />
-                          <TextInput placeholder="PIN code" placeholderTextColor={colors.subtle} value={addrPincode} onChangeText={(t) => setAddrPincode(t.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" style={styles.newAddrInput} />
-                          <Text style={extra.note}>City: {selectedCity}</Text>
-                          <Pressable
-                            onPress={handleCreateNewAddress}
-                            disabled={savingAddress}
-                            style={[styles.saveNewAddrBtn, savingAddress && { opacity: 0.6 }]}
-                          >
-                            {savingAddress ? (
-                              <ActivityIndicator color={colors.white} />
-                            ) : (
-                              <Text style={styles.saveNewAddrBtnText}>Save & Select</Text>
-                            )}
-                          </Pressable>
-                        </View>
-                      </ScrollView>
-                    )}
+                        );
+                      })}
+                    </ScrollView>
+                    <Pressable onPress={() => openAddressForm(null)} style={styles.addNewAddrBtn}>
+                      <Ionicons name="add" size={18} color={colors.primary} />
+                      <Text style={styles.addNewAddrBtnText}>Add New Address</Text>
+                    </Pressable>
                   </View>
                 </View>
               )}
             </View>
           )}
 
-          {/* ================= SCREEN 2: SLOT ================= */}
+          {/* ================= SCREEN 2: DATE & TIME ================= */}
           {currentStep === "slot" && (
             <View style={styles.mainContainer}>
               <View style={styles.header}>
@@ -864,86 +773,143 @@ export function CartModal() {
                 >
                   <Ionicons name="arrow-back" size={24} color={colors.ink} />
                 </Pressable>
-                <Text style={styles.headerTitleSlot}>When should the professional arrive?</Text>
+                <Text style={styles.headerTitleSlot}>Select date &amp; time</Text>
                 <View style={{ width: 36 }} />
               </View>
 
-              <ScrollView
-                style={styles.scroll}
-                contentContainerStyle={styles.slotScrollContent}
-                showsVerticalScrollIndicator={false}
-              >
-                {slotsLoading ? (
-                  <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 40 }} />
-                ) : slotsError && slots.length === 0 ? (
-                  <View style={styles.emptyCartBox}>
-                    <Ionicons name="calendar-outline" size={48} color={colors.subtle} />
-                    <Text style={styles.emptyCartSub}>{slotsError}</Text>
-                    <Pressable onPress={openSlotPicker} style={styles.browseServicesBtn}>
-                      <Text style={styles.browseServicesBtnText}>Try again</Text>
-                    </Pressable>
-                  </View>
-                ) : slotDays.length === 0 ? (
-                  <View style={styles.emptyCartBox}>
-                    <Ionicons name="calendar-outline" size={48} color={colors.subtle} />
-                    <Text style={styles.emptyCartTitle}>No slots available</Text>
-                    <Text style={styles.emptyCartSub}>
-                      There are no open slots for this address in the next two weeks. Please try a different
-                      address or contact support.
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={[styles.arrivalTypeCard, styles.arrivalTypeCardSelected, { flexDirection: "column", alignItems: "stretch" }]}>
-                    <Text style={styles.arrivalCardTitle}>Select your preferred day & time</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.daysRow}>
+              {slotsLoading ? (
+                <View style={styles.slotCenter}>
+                  <ActivityIndicator size="large" color={colors.primary} />
+                  <Text style={styles.loadingText}>Finding available times…</Text>
+                </View>
+              ) : slotsError && slots.length === 0 ? (
+                <View style={styles.emptyCartBox}>
+                  <Ionicons name="calendar-outline" size={48} color={colors.subtle} />
+                  <Text style={styles.emptyCartSub}>{slotsError}</Text>
+                  <Pressable onPress={openSlotPicker} style={styles.browseServicesBtn}>
+                    <Text style={styles.browseServicesBtnText}>Try again</Text>
+                  </Pressable>
+                </View>
+              ) : slotDays.length === 0 ? (
+                <View style={styles.emptyCartBox}>
+                  <Ionicons name="calendar-outline" size={48} color={colors.subtle} />
+                  <Text style={styles.emptyCartTitle}>No slots available</Text>
+                  <Text style={styles.emptyCartSub}>
+                    There are no open slots for this address in the next two weeks. Please try a different
+                    address or contact support.
+                  </Text>
+                </View>
+              ) : (
+                <>
+                  <ScrollView
+                    style={styles.scroll}
+                    contentContainerStyle={styles.slotScrollContent}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {/* Date */}
+                    <Text style={styles.slotSectionTitle}>Date</Text>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.daysRow}
+                    >
                       {slotDays.map((day) => {
                         const isDaySelected = selectedDayKey === day.key;
                         return (
                           <Pressable
                             key={day.key}
-                            onPress={() => setSelectedDayKey(day.key)}
-                            style={[styles.dayBox, isDaySelected && styles.dayBoxSelected]}
+                            onPress={() => {
+                              setSelectedDayKey(day.key);
+                              setSlotsError(null);
+                            }}
+                            style={[styles.dayChip, isDaySelected && styles.dayChipSelected]}
                             accessibilityRole="button"
+                            accessibilityState={{ selected: isDaySelected }}
                             accessibilityLabel={day.full}
                           >
-                            <Text style={[styles.dayBoxLabel, isDaySelected && styles.dayBoxLabelSelected]}>
+                            <Text
+                              style={[styles.dayChipLabel, isDaySelected && styles.dayChipTextSelected]}
+                              numberOfLines={1}
+                            >
                               {day.label}
                             </Text>
-                            <Text style={[styles.dayBoxDate, isDaySelected && styles.dayBoxDateSelected]}>
+                            <Text style={[styles.dayChipDate, isDaySelected && styles.dayChipTextSelected]}>
                               {day.date}
+                            </Text>
+                            <Text style={[styles.dayChipMonth, isDaySelected && styles.dayChipTextSelected]}>
+                              {day.month}
                             </Text>
                           </Pressable>
                         );
                       })}
                     </ScrollView>
 
-                    <View style={styles.dottedDivider} />
-                    <Text style={styles.startTimeSectionHeading}>Select start time of service</Text>
-
-                    <View style={styles.slotsGrid3Col}>
-                      {daySlots.map((slot) => {
-                        const isActive = selectedSlot?.id === slot.id;
-                        const label = formatSlotTime(slot.start_at);
-                        return (
-                          <Pressable
-                            key={slot.id}
-                            onPress={() => holdAndQuote(slot)}
-                            disabled={preparing}
-                            style={[styles.slotPill3Col, isActive && styles.slotPill3ColSelected]}
-                            accessibilityRole="button"
-                            accessibilityLabel={label}
-                          >
-                            <Text style={[styles.slotPill3ColText, isActive && styles.slotPill3ColTextSelected]}>
-                              {label}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
+                    {/* Time, grouped by part of day */}
+                    <Text style={[styles.slotSectionTitle, { marginTop: spacing.lg }]}>Time</Text>
+                    {daySlotGroups.map((group) => (
+                      <View key={group.part} style={styles.dayPartBlock}>
+                        <View style={styles.dayPartHeader}>
+                          <Ionicons name={DAY_PART_ICON[group.part]} size={16} color={colors.muted} />
+                          <Text style={styles.dayPartTitle}>{group.part}</Text>
+                        </View>
+                        <View style={styles.timeGrid}>
+                          {group.slots.map((slot) => {
+                            const isActive = pickedSlot?.id === slot.id;
+                            const label = formatSlotTime(slot.start_at);
+                            return (
+                              <Pressable
+                                key={slot.id}
+                                onPress={() => {
+                                  setPickedSlot(slot);
+                                  setSlotsError(null);
+                                }}
+                                disabled={preparing}
+                                style={[
+                                  styles.timePill,
+                                  { width: timePillWidth },
+                                  isActive && styles.timePillSelected,
+                                ]}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: isActive }}
+                                accessibilityLabel={label}
+                              >
+                                <Text style={[styles.timePillText, isActive && styles.timePillTextSelected]}>
+                                  {label}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    ))}
                     {Boolean(slotsError) && <Text style={extra.error}>{slotsError}</Text>}
+                  </ScrollView>
+
+                  <View style={styles.slotBottomBar}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.slotSummaryLabel}>
+                        {pickedSlot ? formatSlotDayLong(pickedSlot.start_at) : "Pick a time"}
+                      </Text>
+                      <Text style={styles.slotSummaryValue} numberOfLines={1}>
+                        {pickedSlot
+                          ? `${formatSlotTime(pickedSlot.start_at)}${
+                              pickedSlot.end_at ? ` – ${formatSlotTime(pickedSlot.end_at)}` : ""
+                            }`
+                          : "No time selected"}
+                      </Text>
+                    </View>
+                    <Pressable
+                      onPress={() => pickedSlot && holdAndQuote(pickedSlot)}
+                      disabled={!pickedSlot || preparing}
+                      style={[styles.slotContinueBtn, (!pickedSlot || preparing) && { opacity: 0.5 }]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Continue"
+                    >
+                      <Text style={styles.brandActionBtnText}>Continue</Text>
+                    </Pressable>
                   </View>
-                )}
-              </ScrollView>
+                </>
+              )}
 
               {preparing && (
                 <View style={styles.loadingOverlay}>
@@ -1027,6 +993,14 @@ export function CartModal() {
           )}
         </SwipeBackContainer>
       </SafeAreaView>
+
+      <AddressFormModal
+        visible={addressFormOpen}
+        address={editingAddress}
+        onClose={() => setAddressFormOpen(false)}
+        onSaved={handleAddressSaved}
+      />
+      <InAppPageModal page={webPage} onClose={() => setWebPage(null)} />
 
       <RazorpayCheckout
         visible={Boolean(paymentOrder)}
@@ -1527,155 +1501,129 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
-  // Slot Screen Styles (Image 5)
-  slotScrollContent: {
-    padding: spacing.md,
-    gap: spacing.md,
-    paddingBottom: 40,
-  },
-  arrivalTypeCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.xl,
-    padding: spacing.md,
-    borderWidth: 1.5,
-    borderColor: "#E5DDD5",
-    gap: 12,
-  },
-  arrivalTypeCardSelected: {
-    borderColor: colors.primary,
-  },
-  arrivalCardLeft: {
-    gap: 4,
+  // Date & time screen
+  slotCenter: {
     flex: 1,
-  },
-  instantBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#DCFCE7",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    alignSelf: "flex-start",
-  },
-  instantBadgeText: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: "#15803D",
-  },
-  arrivalCardTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: colors.ink,
-  },
-  arrivalCardSub: {
-    fontSize: 12,
-    color: colors.muted,
-    marginTop: 2,
-  },
-  radioOutline: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: "#A8A29E",
     alignItems: "center",
     justifyContent: "center",
   },
-  radioDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: colors.primary,
+  slotScrollContent: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.lg,
+    paddingBottom: 40,
   },
-  scheduleHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  daysRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 14,
-  },
-  dayBox: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    borderWidth: 1.5,
-    borderColor: "#E2D9D0",
-    alignItems: "center",
-    paddingVertical: 12,
-    gap: 4,
-  },
-  dayBoxSelected: {
-    borderColor: colors.primary,
-    backgroundColor: "#FDF5F7",
-  },
-  dayBoxLabel: {
-    fontSize: 13,
-    color: "#57534E",
-    fontWeight: "600",
-  },
-  dayBoxLabelSelected: {
-    color: colors.primary,
-    fontWeight: "800",
-  },
-  dayBoxDate: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: colors.ink,
-  },
-  dayBoxDateSelected: {
-    color: colors.primary,
-  },
-  dottedDivider: {
-    height: 1,
-    borderWidth: 0.8,
-    borderColor: "#E5DDD5",
-    borderStyle: "dashed",
-    marginVertical: 14,
-  },
-  startTimeSectionHeading: {
+  slotSectionTitle: {
     fontSize: 15,
     fontWeight: "800",
     color: colors.ink,
-    marginBottom: 10,
+    marginBottom: spacing.sm,
   },
-  slotsGrid3Col: {
+  daysRow: {
+    gap: 10,
+    paddingVertical: 2,
+  },
+  dayChip: {
+    width: 66,
+    paddingVertical: 10,
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
+    borderColor: "#E2D9D0",
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    gap: 2,
+  },
+  dayChipSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  dayChipLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+  dayChipDate: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: colors.ink,
+  },
+  dayChipMonth: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+  dayChipTextSelected: {
+    color: colors.white,
+  },
+  dayPartBlock: {
+    marginTop: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  dayPartHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginBottom: 8,
+  },
+  dayPartTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.muted,
+  },
+  timeGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 10,
+    gap: TIME_GAP,
   },
-  slotPill3Col: {
-    width: "31%",
-    height: 42,
+  timePill: {
+    height: 44,
     borderRadius: radii.md,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: "#E2D9D0",
     backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
   },
-  slotPill3ColSelected: {
+  timePillSelected: {
     borderColor: colors.primary,
-    backgroundColor: "#FDF5F7",
+    backgroundColor: colors.primarySoft,
   },
-  slotPill3ColText: {
-    fontSize: 12.5,
+  timePillText: {
+    fontSize: 13,
     fontWeight: "600",
     color: colors.ink,
   },
-  slotPill3ColTextSelected: {
+  timePillTextSelected: {
     color: colors.primary,
     fontWeight: "800",
   },
   slotBottomBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     borderTopWidth: 1,
     borderTopColor: colors.borderLight,
+  },
+  slotSummaryLabel: {
+    fontSize: 12,
+    color: colors.muted,
+    fontWeight: "600",
+  },
+  slotSummaryValue: {
+    fontSize: 15,
+    color: colors.ink,
+    fontWeight: "800",
+    marginTop: 1,
+  },
+  slotContinueBtn: {
+    height: 48,
+    paddingHorizontal: 28,
+    borderRadius: radii.lg,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
   },
 
   // Payment Screen Styles (Image 7)
@@ -1805,26 +1753,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0, 0, 0, 0.4)",
     justifyContent: "flex-end",
   },
-  addressModalBoxTop: {
-    marginHorizontal: spacing.sm,
-    borderRadius: radii.xl,
-  },
-  useLocationBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryLight,
-  },
-  useLocationText: {
-    color: colors.primary,
-    fontWeight: "700",
-    fontSize: 14,
-  },
   addressModalBox: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: radii.xl,
@@ -1846,7 +1774,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingVertical: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderRadius: radii.md,
     borderBottomWidth: 1,
     borderBottomColor: "#F4EFEA",
   },
@@ -1862,6 +1792,18 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.muted,
     marginTop: 1,
+  },
+  addressEditBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  addressEditText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: colors.primary,
   },
   addNewAddrBtn: {
     flexDirection: "row",
@@ -1880,17 +1822,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     padding: 8,
     fontSize: 13,
-  },
-  saveNewAddrBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.sm,
-    paddingVertical: 8,
-    alignItems: "center",
-  },
-  saveNewAddrBtnText: {
-    color: colors.white,
-    fontSize: 13,
-    fontWeight: "700",
   },
 
   // Confirmed Screen

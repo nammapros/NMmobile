@@ -49,7 +49,9 @@ export function OtpModal() {
   const [otpCode, setOtpCode] = useState("");
 
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
   // 30-second resend countdown timer
   const [timerSeconds, setTimerSeconds] = useState(30);
@@ -73,7 +75,9 @@ export function OtpModal() {
       setPhoneNumber("");
       setOtpCode("");
       setErrorMessage(null);
+      setInfoMessage(null);
       setLoading(false);
+      setResending(false);
       cancelPendingOtp();
       if (timerRef.current) clearInterval(timerRef.current);
     }
@@ -91,19 +95,24 @@ export function OtpModal() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthOpen, step]);
 
+  /** (Re)starts the 30-second wait before "Resend OTP" is allowed. */
+  const startResendTimer = () => {
+    setTimerSeconds(30);
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      setTimerSeconds((prev) => {
+        if (prev <= 1) {
+          if (timerRef.current) clearInterval(timerRef.current);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+
   useEffect(() => {
     if (step === "otp") {
-      setTimerSeconds(30);
-      if (timerRef.current) clearInterval(timerRef.current);
-      timerRef.current = setInterval(() => {
-        setTimerSeconds((prev) => {
-          if (prev <= 1) {
-            if (timerRef.current) clearInterval(timerRef.current);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
+      startResendTimer();
       setTimeout(() => otpInputRef.current?.focus(), 300);
     }
     return () => {
@@ -115,6 +124,7 @@ export function OtpModal() {
 
   const handleSendCode = async () => {
     setErrorMessage(null);
+    setInfoMessage(null);
     const cleanPhone = phoneNumber.replace(/\D/g, "");
     if (cleanPhone.length !== 10) {
       setErrorMessage("Please enter a valid 10-digit mobile number.");
@@ -161,9 +171,23 @@ export function OtpModal() {
     }
   };
 
-  const handleResendCode = () => {
-    if (timerSeconds > 0) return;
-    handleSendCode();
+  const handleResendCode = async () => {
+    if (timerSeconds > 0 || resending) return;
+    setErrorMessage(null);
+    setInfoMessage(null);
+    setResending(true);
+    try {
+      // forceResend: send a fresh SMS even though a verification is already in progress.
+      await sendFirebaseOtp(phoneNumber.replace(/\D/g, ""), true);
+      setOtpCode("");
+      startResendTimer();
+      setInfoMessage(`A new code has been sent to ${formatIndianPhoneNumber(phoneNumber)}.`);
+      otpInputRef.current?.focus();
+    } catch (err: any) {
+      setErrorMessage(err.message || "Could not resend the code. Please try again.");
+    } finally {
+      setResending(false);
+    }
   };
 
   const formattedPhoneDisplay = formatIndianPhoneNumber(phoneNumber);
@@ -232,6 +256,13 @@ export function OtpModal() {
             </View>
           )}
 
+          {Boolean(infoMessage) && !errorMessage && (
+            <View style={styles.infoBox}>
+              <Ionicons name="checkmark-circle" size={16} color={colors.success} />
+              <Text style={styles.infoText}>{infoMessage}</Text>
+            </View>
+          )}
+
           {step === "phone" ? (
             /* STEP 1: Phone Number Input */
             <View style={styles.contentBox}>
@@ -294,7 +325,12 @@ export function OtpModal() {
                 <Text style={styles.codeSentText}>
                   We&apos;ve sent a 6-digit code to <Text style={styles.boldPhone}>{formattedPhoneDisplay}</Text>
                 </Text>
-                <Pressable onPress={() => setStep("phone")}>
+                <Pressable
+                  onPress={() => {
+                    setInfoMessage(null);
+                    setStep("phone");
+                  }}
+                >
                   <Text style={styles.editPhoneLink}>Edit</Text>
                 </Pressable>
               </View>
@@ -355,8 +391,10 @@ export function OtpModal() {
                   <Text style={styles.resendTimerText}>
                     Resend OTP ({timerSeconds}s)
                   </Text>
+                ) : resending ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
                 ) : (
-                  <Pressable onPress={handleResendCode} disabled={loading}>
+                  <Pressable onPress={handleResendCode} disabled={loading} hitSlop={10}>
                     <Text style={styles.resendActiveText}>Resend OTP</Text>
                   </Pressable>
                 )}
@@ -469,6 +507,23 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     color: colors.error,
+    fontWeight: "600",
+  },
+  infoBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: colors.successBg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderRadius: radii.md,
+    marginTop: spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  infoText: {
+    flex: 1,
+    fontSize: 12,
+    color: colors.success,
     fontWeight: "600",
   },
   contentBox: {

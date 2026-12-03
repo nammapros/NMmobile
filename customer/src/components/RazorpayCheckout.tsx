@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
@@ -10,6 +10,8 @@ export interface RazorpayOrder {
   key_id: string;
   amount_paise: number;
   currency: string;
+  /** When the backend stops accepting payment for this order (ISO time). */
+  expires_at?: string;
 }
 
 export interface RazorpaySuccess {
@@ -62,7 +64,7 @@ export function RazorpayCheckout({
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <style>html,body{margin:0;height:100%;background:#fff;font-family:sans-serif}</style>
 </head><body>
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script src="https://checkout.razorpay.com/v1/checkout.js" onerror="window.ReactNativeWebView.postMessage(JSON.stringify({type:'failed',fatal:true,message:'Payment checkout could not load. Please check your internet and try again.'}))"></script>
 <script>
   function send(m){ window.ReactNativeWebView.postMessage(JSON.stringify(m)); }
   try {
@@ -75,22 +77,31 @@ export function RazorpayCheckout({
     });
     rzp.open();
   } catch (e) {
-    send({ type: "failed", message: "Payment checkout could not load. Please try again." });
+    send({ type: "failed", fatal: true, message: "Payment checkout could not load. Please check your internet and try again." });
   }
 </script>
 </body></html>`;
   }, [order, description, prefillContact]);
 
+  // Razorpay lets the customer retry inside checkout after a failed attempt, so a
+  // failure is remembered and only reported if they then close the window.
+  const lastFailure = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    lastFailure.current = undefined;
+  }, [order?.order_id, visible]);
+
   const handleMessage = (event: WebViewMessageEvent) => {
-    let msg: { type?: string; payload?: RazorpaySuccess; message?: string } = {};
+    let msg: { type?: string; payload?: RazorpaySuccess; message?: string; fatal?: boolean } = {};
     try {
       msg = JSON.parse(event.nativeEvent.data);
     } catch {
       return;
     }
     if (msg.type === "success" && msg.payload?.razorpay_payment_id) onSuccess(msg.payload);
-    else if (msg.type === "failed") onDismiss(msg.message);
-    else if (msg.type === "dismiss") onDismiss();
+    else if (msg.type === "failed") {
+      lastFailure.current = msg.message;
+      if (msg.fatal) onDismiss(msg.message);
+    } else if (msg.type === "dismiss") onDismiss(lastFailure.current);
   };
 
   return (
@@ -115,7 +126,10 @@ export function RazorpayCheckout({
             onMessage={handleMessage}
             javaScriptEnabled
             domStorageEnabled
+            thirdPartyCookiesEnabled
+            sharedCookiesEnabled
             setSupportMultipleWindows={false}
+            onError={() => onDismiss("Payment checkout could not load. Please check your internet and try again.")}
             startInLoadingState
             renderLoading={() => (
               <View style={styles.loading}>

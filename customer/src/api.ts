@@ -9,6 +9,7 @@ import type {
   ServiceReviewPage,
   Booking,
   CatalogResponse,
+  CustomerProfile,
   Hold,
   PublicOffer,
   Quote,
@@ -164,6 +165,12 @@ export async function saveSession(tokens: Tokens, profile: UserProfile): Promise
   currentTokens = tokens;
   currentProfile = profile;
   await setStoredItem(TOKENS_STORAGE_KEY, JSON.stringify(tokens));
+  await setStoredItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+}
+
+/** Updates the stored profile (name / email) without touching the tokens. */
+export async function updateStoredProfile(profile: UserProfile): Promise<void> {
+  currentProfile = profile;
   await setStoredItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
 }
 
@@ -527,6 +534,24 @@ export const api = {
   createAddress: async (address: Omit<Address, "id">): Promise<Address> => {
     requireAuth();
     return request<Address>("/customers/addresses/", "POST", address);
+  },
+
+  /** Partial update of a saved address; the backend rebuilds line_1 from house + street. */
+  updateAddress: async (id: string, changes: Partial<Omit<Address, "id" | "line_1">>): Promise<Address> => {
+    requireAuth();
+    return request<Address>(`/customers/addresses/${encodeURIComponent(id)}/`, "PATCH", changes);
+  },
+
+  // ---- Customer profile ----
+
+  me: async (): Promise<CustomerProfile> => {
+    requireAuth();
+    return request<CustomerProfile>("/auth/me/");
+  },
+
+  updateMe: async (changes: { full_name?: string; email?: string }): Promise<CustomerProfile> => {
+    requireAuth();
+    return request<CustomerProfile>("/auth/me/", "PATCH", changes);
   },
 
   // ---- Location search (Google Maps, proxied by the backend; no key in the app) ----

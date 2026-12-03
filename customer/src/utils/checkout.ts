@@ -44,6 +44,8 @@ export interface SlotDay {
   label: string;
   /** Day of month, "05". */
   date: string;
+  /** Short month, "Dec". */
+  month: string;
   full: string;
   slots: Slot[];
 }
@@ -63,6 +65,7 @@ export function groupSlotsByDay(slots: Slot[], now: Date = new Date()): SlotDay[
         key,
         label: key === todayKey ? "Today" : key === tomorrowKey ? "Tomorrow" : WEEKDAYS[d.getUTCDay()],
         date: pad2(d.getUTCDate()),
+        month: MONTHS[d.getUTCMonth()],
         full: formatSlotDayLong(slot.start_at),
         slots: [],
       };
@@ -71,6 +74,22 @@ export function groupSlotsByDay(slots: Slot[], now: Date = new Date()): SlotDay[
     day.slots.push(slot);
   }
   return [...days.values()];
+}
+
+export type DayPart = "Morning" | "Afternoon" | "Evening";
+
+/** Part of the IST day a slot starts in: before 12:00, 12:00–15:59, from 16:00. */
+export function slotDayPart(iso: string): DayPart {
+  const h = toIst(iso).getUTCHours();
+  return h < 12 ? "Morning" : h < 16 ? "Afternoon" : "Evening";
+}
+
+/** Splits one day's slots into Morning / Afternoon / Evening, dropping empty parts. */
+export function groupSlotsByDayPart<T extends Slot>(slots: T[]): { part: DayPart; slots: T[] }[] {
+  const parts: DayPart[] = ["Morning", "Afternoon", "Evening"];
+  return parts
+    .map((part) => ({ part, slots: slots.filter((s) => slotDayPart(s.start_at) === part) }))
+    .filter((g) => g.slots.length > 0);
 }
 
 /** Idempotency key for booking confirmation (one per hold/quote). */

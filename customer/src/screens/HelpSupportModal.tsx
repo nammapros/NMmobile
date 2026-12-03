@@ -15,7 +15,6 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { SUPPORT } from "../config";
-import { displayIndianPhoneNumber } from "../utils/phone";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
 
@@ -44,19 +43,11 @@ export function HelpSupportModal() {
 
   if (!isHelpModalOpen) return null;
 
-  const handleCall = () => {
-    Linking.openURL(`tel:${SUPPORT.phone}`).catch(() => {
-      Alert.alert("Call Support", `Reach our support desk at ${displayIndianPhoneNumber(SUPPORT.phone)}`);
+  const handleEmail = () => {
+    const subject = encodeURIComponent("Help with NammaPros app");
+    Linking.openURL(`mailto:${SUPPORT.email}?subject=${subject}`).catch(() => {
+      Alert.alert("Email Support", `Write to us at ${SUPPORT.email}`);
     });
-  };
-
-  const handleChat = () => {
-    const text = encodeURIComponent("Hi NammaPros Support");
-    Linking.openURL(`whatsapp://send?phone=${SUPPORT.whatsapp}&text=${text}`).catch(() =>
-      Linking.openURL(`https://wa.me/${SUPPORT.whatsapp}?text=${text}`).catch(() =>
-        Alert.alert("WhatsApp Support", `Message us on WhatsApp at ${displayIndianPhoneNumber(SUPPORT.phone)}`)
-      )
-    );
   };
 
   return (
@@ -86,36 +77,19 @@ export function HelpSupportModal() {
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
           {/* 3 Contact Support Action Cards matching Mockup */}
           <View style={styles.actionsList}>
-            {/* Chat with Us */}
+            {/* Email Support */}
             <Pressable
-              onPress={handleChat}
+              onPress={handleEmail}
               style={styles.actionCard}
               accessibilityRole="button"
-              accessibilityLabel="Chat with Us"
+              accessibilityLabel={`Email support at ${SUPPORT.email}`}
             >
               <View style={styles.iconCircle}>
-                <Ionicons name="chatbubble-ellipses" size={20} color={colors.primary} />
+                <Ionicons name="mail" size={20} color={colors.primary} />
               </View>
               <View style={styles.actionTextWrap}>
-                <Text style={styles.actionTitle}>Chat on WhatsApp</Text>
-                <Text style={styles.actionSub}>Get quick help on your booking</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-            </Pressable>
-
-            {/* Call Us */}
-            <Pressable
-              onPress={handleCall}
-              style={styles.actionCard}
-              accessibilityRole="button"
-              accessibilityLabel="Call Us"
-            >
-              <View style={styles.iconCircle}>
-                <Ionicons name="call" size={20} color={colors.primary} />
-              </View>
-              <View style={styles.actionTextWrap}>
-                <Text style={styles.actionTitle}>Call Us</Text>
-                <Text style={styles.actionSub}>Speak with our support team</Text>
+                <Text style={styles.actionTitle}>Email Support</Text>
+                <Text style={styles.actionSub}>{SUPPORT.email}</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
             </Pressable>

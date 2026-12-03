@@ -252,6 +252,17 @@ export interface UserProfile {
   role?: string;
 }
 
+/** GET / PATCH /auth/me/ */
+export interface CustomerProfile {
+  id: number;
+  customer_code?: string;
+  phone_e164: string;
+  email: string;
+  full_name: string;
+  alternate_phone?: string;
+  preferred_language?: string;
+}
+
 /** Google Places suggestion returned by the backend's /location/autocomplete/. */
 export interface LocationSuggestion {
   id: string;

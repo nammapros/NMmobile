@@ -1,4 +1,12 @@
-import { formatSlotDayLong, formatSlotTime, groupSlotsByDay, istDayKey, newIdempotencyKey } from "../src/utils/checkout";
+import {
+  formatSlotDayLong,
+  formatSlotTime,
+  groupSlotsByDay,
+  groupSlotsByDayPart,
+  istDayKey,
+  newIdempotencyKey,
+  slotDayPart,
+} from "../src/utils/checkout";
 
 describe("checkout slot helpers (IST)", () => {
   it("converts UTC to IST wall-clock time", () => {
@@ -28,6 +36,18 @@ describe("checkout slot helpers (IST)", () => {
     expect(days.map((d) => d.label)).toEqual(["Today", "Tomorrow", "Thu"]);
     expect(days[0].slots.map((s) => s.id)).toEqual(["a", "a2"]);
     expect(days[2].date).toBe("03");
+    expect(days[2].month).toBe("Dec");
+  });
+
+  it("splits a day into morning / afternoon / evening in IST", () => {
+    expect(slotDayPart("2026-12-05T04:00:00Z")).toBe("Morning"); // 09:30 IST
+    expect(slotDayPart("2026-12-05T06:30:00Z")).toBe("Afternoon"); // 12:00 IST
+    expect(slotDayPart("2026-12-05T10:30:00Z")).toBe("Evening"); // 16:00 IST
+    const groups = groupSlotsByDayPart([
+      { id: "m", start_at: "2026-12-05T03:30:00Z", end_at: "2026-12-05T05:30:00Z" },
+      { id: "e", start_at: "2026-12-05T12:30:00Z", end_at: "2026-12-05T14:30:00Z" },
+    ]);
+    expect(groups.map((g) => g.part)).toEqual(["Morning", "Evening"]);
   });
 
   it("generates unique idempotency keys", () => {

@@ -9,6 +9,7 @@ import {
   onSessionExpired,
   saveSession,
   setApiBaseUrl,
+  updateStoredProfile,
   type Tokens,
 } from "../api";
 import type {
@@ -89,6 +90,8 @@ interface AppContextType {
   selectedAddressId: string;
   setSelectedAddressId: (id: string) => void;
   addSavedAddress: (addr: Address) => void;
+  /** Replaces a saved address in place after it was edited. */
+  replaceSavedAddress: (addr: Address) => void;
   refreshAddresses: () => Promise<void>;
 
   // Bumped whenever bookings change (new booking, cancel) so lists reload.
@@ -100,6 +103,8 @@ interface AppContextType {
   tokens: Tokens | null;
   signIn: (tokens: Tokens, profile: UserProfile) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Saves name / email to the backend and the local profile. Throws on failure. */
+  updateProfile: (changes: { name?: string; email?: string }) => Promise<void>;
 
   // Backend URL management
   currentApiUrl: string;
@@ -151,6 +156,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSelectedAddressId(addr.id);
   };
 
+  const replaceSavedAddress = (addr: Address) => {
+    setSavedAddresses((prev) => {
+      const next = prev.map((a) => (a.id === addr.id ? addr : addr.is_default ? { ...a, is_default: false } : a));
+      return next.some((a) => a.id === addr.id) ? next : [addr, ...next];
+    });
+  };
+
   const refreshAddresses = useCallback(async () => {
     if (!getCurrentTokens()) {
       setSavedAddresses([]);
@@ -173,6 +185,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [tokens, setTokens] = useState<Tokens | null>(null);
   const [currentApiUrl, setCurrentApiUrl] = useState(getApiBaseUrl());
+
+  /** Fills name / email from /auth/me/ (sign-in only returns id and phone). */
+  const refreshProfile = useCallback(async () => {
+    const base = getCurrentProfile();
+    if (!base || !getCurrentTokens()) return;
+    try {
+      const me = await api.me();
+      const merged: UserProfile = {
+        ...base,
+        phone_e164: me.phone_e164 || base.phone_e164,
+        name: me.full_name || undefined,
+        email: me.email || undefined,
+      };
+      await updateStoredProfile(merged);
+      setUser(merged);
+    } catch {
+      // Keep the stored profile; the account screen still shows the phone number.
+    }
+  }, []);
 
   const [selectedCategorySlug, setSelectedCategorySlug] = useState<string | null>(null);
 
@@ -236,6 +267,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setTokens(getCurrentTokens());
       refreshCatalog();
       refreshAddresses();
+      refreshProfile();
     });
     const unsubscribe = onSessionExpired(() => {
       setUser(null);
@@ -303,8 +335,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setUser(profile);
     setTokens(newTokens);
     setIsAuthOpen(false);
-    await refreshAddresses();
+    await Promise.all([refreshAddresses(), refreshProfile()]);
     notifyBookingsChanged();
+  };
+
+  const updateProfile = async (changes: { name?: string; email?: string }) => {
+    const base = getCurrentProfile();
+    if (!base) throw new Error("Please sign in to continue.");
+    const me = await api.updateMe({
+      ...(changes.name !== undefined ? { full_name: changes.name } : {}),
+      ...(changes.email !== undefined ? { email: changes.email } : {}),
+    });
+    const merged: UserProfile = {
+      ...base,
+      name: me.full_name || undefined,
+      email: me.email || undefined,
+    };
+    await updateStoredProfile(merged);
+    setUser(merged);
   };
 
   const signOut = async () => {
@@ -370,6 +418,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         selectedAddressId,
         setSelectedAddressId,
         addSavedAddress,
+        replaceSavedAddress,
         refreshAddresses,
         bookingsVersion,
         notifyBookingsChanged,
@@ -377,6 +426,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         tokens,
         signIn,
         signOut,
+        updateProfile,
         currentApiUrl,
         changeApiUrl,
         selectedCategorySlug,

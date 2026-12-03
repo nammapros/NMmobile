@@ -93,15 +93,29 @@ function friendlyFirebaseError(err: unknown, fallback: string): Error {
   return new Error(code ? `${base} (Error: ${code})` : base);
 }
 
-/** 1. Ask Firebase to send an SMS OTP. */
-export async function sendFirebaseOtp(rawPhone: string): Promise<SendOtpResult> {
+/**
+ * 1. Ask Firebase to send an SMS OTP.
+ * `forceResend` must be true for "Resend OTP": without it Android reuses the
+ * verification already in progress and no new SMS is sent.
+ */
+export async function sendFirebaseOtp(rawPhone: string, forceResend = false): Promise<SendOtpResult> {
   const phoneNumber = formatIndianPhoneNumber(rawPhone);
   if (!isValidIndianPhoneNumber(phoneNumber)) {
     throw new Error("Please enter a valid 10-digit Indian mobile number.");
   }
   try {
     const fb = firebase();
-    pendingConfirmation = await fb.signInWithPhoneNumber(fb.getAuth(), phoneNumber);
+    if (forceResend) {
+      // The modular signInWithPhoneNumber() drops RNFB's forceResend flag, so a
+      // resend through it never sends a new SMS on Android. Call the same auth
+      // instance method it wraps, with the flag.
+      const auth = fb.getAuth() as unknown as {
+        signInWithPhoneNumber(phone: string, forceResend?: boolean): Promise<ConfirmationResult>;
+      };
+      pendingConfirmation = await auth.signInWithPhoneNumber(phoneNumber, true);
+    } else {
+      pendingConfirmation = await fb.signInWithPhoneNumber(fb.getAuth(), phoneNumber);
+    }
   } catch (err) {
     if (err instanceof Error && err.message === SIGN_IN_UNAVAILABLE_MESSAGE) throw err;
     pendingConfirmation = null;

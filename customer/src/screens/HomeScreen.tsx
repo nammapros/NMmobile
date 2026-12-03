@@ -461,37 +461,16 @@ export function HomeScreen() {
       )}
 
       {/* ========================================================
-          9. TRUST BANNER: "You call. We fix it right."
+          9. TRUST BANNER: "Your Home, Our Trusted Experts"
           ======================================================== */}
       <View style={styles.trustBannerWrap}>
-        <View style={styles.trustBannerCard}>
-          <Text style={styles.trustBannerHead1}>You call.</Text>
-          <Text style={styles.trustBannerHead2}>We fix it right.</Text>
-
-          <View style={styles.trustTechnicianImgWrap}>
-            <Image
-              source={BrandAssets.heroTechnicians}
-              style={styles.trustTechnicianImg}
-              resizeMode="contain"
-              fadeDuration={0}
-            />
-          </View>
-
-          {/* 3 Frosted Glass Pills Row matching Image 3 */}
-          <View style={styles.trustPillsContainer}>
-            <View style={styles.trustGlassPill}>
-              <Text style={styles.trustGlassPillText}>Trained on{"\n"}real repairs</Text>
-            </View>
-            <View style={styles.trustGlassPillDivider} />
-            <View style={styles.trustGlassPill}>
-              <Text style={styles.trustGlassPillText}>Service with{"\n"}warranty</Text>
-            </View>
-            <View style={styles.trustGlassPillDivider} />
-            <View style={styles.trustGlassPill}>
-              <Text style={styles.trustGlassPillText}>ID & police{"\n"}verified</Text>
-            </View>
-          </View>
-        </View>
+        <Image
+          source={BrandAssets.trustedExperts}
+          style={[styles.trustExpertsImg, { width: spotlightWidth, height: spotlightWidth / TRUSTED_EXPERTS_RATIO }]}
+          resizeMode="cover"
+          fadeDuration={0}
+          accessibilityLabel="Your home, our trusted experts. Same-day repair, expert technicians, reliable service."
+        />
       </View>
 
       {/* ========================================================
@@ -543,6 +522,9 @@ const SPOTLIGHT_TO_POPUP: Record<string, string> = {
 
 /** Spotlight artwork is 788 x 442. */
 const SPOTLIGHT_RATIO = 788 / 442;
+
+/** "Your Home, Our Trusted Experts" artwork is 1080 x 1150. */
+const TRUSTED_EXPERTS_RATIO = 1080 / 1150;
 
 const styles = StyleSheet.create({
   container: {
@@ -1120,6 +1102,10 @@ const styles = StyleSheet.create({
   trustBannerWrap: {
     marginTop: spacing.xxxl + spacing.sm,
     paddingHorizontal: spacing.lg,
+  },
+  trustExpertsImg: {
+    borderRadius: radii.xl,
+    alignSelf: "center",
   },
   trustBannerCard: {
     backgroundColor: "#1C3B47",

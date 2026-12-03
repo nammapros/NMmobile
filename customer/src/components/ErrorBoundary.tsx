@@ -39,11 +39,15 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
           <Text style={styles.primaryBtnText}>Try again</Text>
         </Pressable>
         <Pressable
-          onPress={() => Linking.openURL(`tel:${SUPPORT.phone}`).catch(() => undefined)}
+          onPress={() =>
+            Linking.openURL(
+              `mailto:${SUPPORT.email}?subject=${encodeURIComponent("NammaPros app error")}`
+            ).catch(() => undefined)
+          }
           style={styles.secondaryBtn}
           accessibilityRole="button"
         >
-          <Text style={styles.secondaryBtnText}>Call support</Text>
+          <Text style={styles.secondaryBtnText}>Email support ({SUPPORT.email})</Text>
         </Pressable>
       </View>
     );

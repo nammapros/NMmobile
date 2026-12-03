@@ -20,7 +20,7 @@ export function isPhoneSignInAvailable(): boolean {
   return false;
 }
 
-export async function sendFirebaseOtp(_rawPhone: string): Promise<SendOtpResult> {
+export async function sendFirebaseOtp(_rawPhone: string, _forceResend = false): Promise<SendOtpResult> {
   throw new Error(UNSUPPORTED);
 }
 

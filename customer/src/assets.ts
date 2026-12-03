@@ -7,6 +7,7 @@ export const BrandAssets = {
   heroTechnicians: require("../assets/images/brand/hero-technicians-pair.webp"),
   technicianCutout: require("../assets/images/brand/hero-technician-cutout.png"),
   appBanner: require("../assets/images/brand/app-download-banner.webp"),
+  trustedExperts: require("../assets/images/brand/home-trusted-experts.webp"),
 };
 
 export const HomeIconAssets: Record<string, ImageSourcePropType> = {
