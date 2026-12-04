@@ -153,6 +153,7 @@ async function raw(path: string, method: string, body?: unknown, auth = true): P
   try {
     // Most routes live under /api/v1; a few (device registration) sit directly under /api.
     const url = path.startsWith("/api/") ? `${API_BASE}${path}` : `${API_BASE}/api/v1${path}`;
+    if (isForm && Platform.OS !== "web") return await sendForm(url, method, headers, body as FormData);
     return await fetch(url, {
       method, headers, credentials: "omit",
       ...(body ? { body: isForm ? (body as FormData) : JSON.stringify(body) } : {}),
@@ -160,6 +161,27 @@ async function raw(path: string, method: string, body?: unknown, auth = true): P
   } catch {
     throw new ApiError(isForm ? UPLOAD_FAILED : OFFLINE, 0);
   }
+}
+
+/**
+ * Sends a form with photos through React Native's own networking (XMLHttpRequest). Expo SDK 58 replaces the
+ * global fetch with expo/fetch, which cannot send React Native's { uri, name, type } file parts and fails
+ * before anything leaves the phone. XMLHttpRequest is untouched and streams the file from disk.
+ */
+function sendForm(url: string, method: string, headers: Record<string, string>, body: FormData): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+    xhr.timeout = 90_000;
+    xhr.onload = () => {
+      const type = xhr.getResponseHeader("Content-Type") ?? "application/json";
+      resolve(new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status, headers: { "Content-Type": type } }));
+    };
+    xhr.onerror = () => reject(new Error("network"));
+    xhr.ontimeout = () => reject(new Error("timeout"));
+    xhr.send(body);
+  });
 }
 
 /** "offline" keeps the saved session (a network blip must not sign the partner out); "expired" clears it. */
