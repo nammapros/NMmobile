@@ -13,7 +13,7 @@ export const PRIVACY_URL =
 
 export type Profile = {
   id: string; display_name: string; phone_e164: string; city: string; experience_years: number;
-  verification_status: string; is_active: boolean; is_online: boolean;
+  verification_status: string; is_active: boolean; is_online: boolean; app_login_enabled?: boolean;
   skills: { id: string; code: string; is_verified: boolean }[];
   zones: { id: string; name: string; postal_code: string }[];
   documents: { id: string; kind: string; status: string }[];
@@ -45,6 +45,8 @@ export type JoinOptions = { skills: string[]; zones: { id: string; name: string;
 export type JoiningFee = {
   amount_paise: number; status: string; paid_at: string | null; settled: boolean; online_available: boolean;
   valid_until: string | null; membership_active: boolean; renewal_due: boolean; leads_this_year: number; leads_per_year: number | null;
+  /** True once the team has verified the documents: only then can the fee be paid. */
+  payable?: boolean;
 };
 export type Tokens = { access: string; refresh: string };
 /**
@@ -201,6 +203,8 @@ export const api = {
     return result;
   },
   joiningFee: () => request<JoiningFee>("/technicians/joining-fee/"),
+  /** Razorpay payment link for the joining fee (server refuses until the documents are verified). */
+  joiningFeeLink: () => request<{ payment_url: string; amount_paise: number }>("/technicians/joining-fee/link/", "POST", {}),
   /** Extra documents after joining (kinds the server knows: ADDRESS, CERTIFICATION, …). */
   uploadDocument: async (kind: string, file: PickedFile) =>
     request<{ id: string }>("/technicians/documents/", "POST", await form({ kind }, { file })),

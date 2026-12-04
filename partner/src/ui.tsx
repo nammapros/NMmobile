@@ -254,10 +254,10 @@ export function SuccessBurst({ size = 110 }: { size?: number }) {
 }
 
 /** Submitted → Under review → Approved. */
-/** step 4 = all three done. */
-export function Tracker({ step }: { step: 1 | 2 | 3 | 4 }) {
+/** Submitted → Verified → Payment → Activated. step 5 = all done. */
+export function Tracker({ step }: { step: 1 | 2 | 3 | 4 | 5 }) {
   const { t } = useI18n();
-  const names: TextKey[] = ["trackSubmitted", "trackReview", "trackApproved"];
+  const names: TextKey[] = ["trackSubmitted", "trackVerified", "trackPayment", "trackActivated"];
   return (
     <View style={{ flexDirection: "row", marginVertical: 8 }}>
       {names.map((k, i) => {

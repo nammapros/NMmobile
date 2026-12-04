@@ -8,9 +8,10 @@ Netlify build are not affected by React Native.
 
 ## What it does today
 
-- **Sign in** with mobile OTP (approved partners with app access).
-- **Join** in 4 steps: About you (OTP, services, city, areas) → Documents (Aadhaar front/back, PAN, photo, by
-  camera or gallery) → Joining fee (team collects it for now) → Review.
+- **Sign in** with mobile OTP (any registered partner; jobs open only after activation).
+- **Join**: details (OTP, alt number, email, GPS) → working location (city, areas, services) → documents
+  (Aadhaar front/back, PAN, bank passbook, address proof, selfie) → under verification → pay the joining fee
+  online once verified → admin activates the account (see "Onboarding order").
 - **Jobs**: Go online / offline, ringing pop-up for each new job in the partner's areas (first to accept gets
   it), job requests list, upcoming jobs.
 - **Job flow**: On the way → Arrived → Inspection → Quotation (customer approves in their app) or fixed price →
@@ -74,21 +75,52 @@ server (`development_code`) are shown only in development builds.
 channel. Replace that file (same name) to change it. Custom notification sounds need a development or
 store build; Expo Go plays the default sound.
 
+## Onboarding order
+
+1. **Register** in the app (details, working location, documents) → "Under Verification".
+2. **Team verifies the KYC** in admin (status VERIFIED, active). The partner gets a "Documents verified" push.
+3. **Partner pays the joining fee online** in the app (Razorpay payment link: UPI, cards, net banking). The API
+   refuses payment before step 2. Paid is confirmed by the `payment_link.paid` webhook, or when the app checks again.
+   Staff can still record a cash/bank payment or waive the fee in admin.
+4. **Admin activates the account** (switches on "app login"; refused until the fee is paid). The partner gets a
+   "Your account is active" push, sees "Profile Activated" and can go online for jobs.
+
+Needs the backend branch `claude/partner-wallet-push` (endpoints `POST /technicians/joining-fee/link/`, the
+`payable` flag on `GET /technicians/joining-fee/`, `app_login_enabled` on `GET /technicians/me/`).
+
+## Firebase (push notifications on Android)
+
+Expo sends the push through Firebase Cloud Messaging, so the partner app needs to be registered in Firebase:
+
+1. **Open the project.** In https://console.firebase.google.com open the NammaPros project (the one the customer app
+   uses, `com.nammapros.customer`). A separate project also works.
+2. **Add the Android app.** Project overview → *Add app* → Android. Package name: `com.nammapros.partner`
+   (must match `app.json`). Nickname: `NMPRO Partner`. Skip the SHA-1 for now (push does not need it).
+3. **Download `google-services.json`** (done for `com.nammapros.partner`) and put it in this folder (`partner/google-services.json`). `app.config.js` adds
+   it to the build automatically. Skip Firebase's "add SDK" steps: Expo does that.
+4. **Link the app to EAS**: done (`@xenfirm/nmpro-partner`, `expo.extra.eas.projectId` in `app.json`). For a new
+   project you would run `npx eas-cli init` here; without the project id the app cannot get a push token.
+5. **Give EAS the FCM key.** Firebase → Project settings → *Service accounts* → *Generate new private key* (a JSON
+   file, keep it private, never commit it). Then `npx eas-cli credentials` → Android → `production` →
+   *Google Service Account* → *Manage your Google Service Account Key for Push Notifications (FCM V1)* → upload it.
+6. **Build and install** a test APK: `npx eas-cli build -p android --profile preview`. Push and the custom ringtone
+   do not work in Expo Go; they need this build.
+7. **Check it.** Sign in on the phone (it registers its token with the API), then from admin verify the partner:
+   the phone should show "Documents verified".
+
+iOS later: add an iOS app in Firebase (`com.nammapros.partner`) and let `eas build -p ios` create the APNs key.
+
 ## Store builds (EAS)
 
-The app is linked to the `@xenfirm/nmpro-partner` EAS project. For a tester APK:
+The app is linked to the `@xenfirm/nmpro-partner` EAS project, and `google-services.json` (Firebase project
+`nammapro-api`) is in this folder. For a tester APK:
 
 1. Run `npm ci` in this folder.
-2. Run `npx eas-cli build -p android --profile preview` (APK for testers). The `production` profile builds a Play bundle.
-
-Background push needs a separate Firebase setup before it can be tested: add an Android app for
-`com.nammapros.partner` in the `nammapro-api` Firebase project, save its `google-services.json` here, add
-`"googleServicesFile": "./google-services.json"` under `expo.android`, and upload its FCM V1 service account key
-with `npx eas-cli credentials`. Rebuild the APK after that setup. The current APK can test sign-in, onboarding,
-jobs, and foreground offer polling.
+2. Upload the FCM V1 key once (step 5 under Firebase above), so background push works in the build.
+3. Run `npx eas-cli build -p android --profile preview` (APK for testers). The `production` profile builds a Play bundle.
+4. `npx eas-cli submit -p android` uploads the Play bundle to Google Play (needs a Play Console service account).
 
 ## Still to build
 
 - A public web page for account deletion (Play asks for a link as well as the in-app option).
 - Live location while on the way (`POST /technicians/jobs/<id>/location/`), earnings, invoices, leave requests.
-- Paying the joining fee inside the app.

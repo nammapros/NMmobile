@@ -29,6 +29,12 @@ export async function setupNotifications() {
       bypassDnd: false,
     });
   }
+  if (Platform.OS === "android") {
+    // Onboarding updates from the server ("documents verified", "account active"): normal sound, no ringtone.
+    await Notifications.setNotificationChannelAsync("updates", {
+      name: "Account updates", importance: Notifications.AndroidImportance.HIGH, sound: "default",
+    });
+  }
   Notifications.setNotificationHandler({
     handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
   });

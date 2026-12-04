@@ -11,7 +11,7 @@ import { Login, Welcome } from "./src/screens/Auth";
 import { Home } from "./src/screens/Home";
 import { JobDetail } from "./src/screens/JobDetail";
 import { Join, Registered } from "./src/screens/Join";
-import { Activated, FeeScreen, ReviewScreen } from "./src/screens/Status";
+import { Activated, ActivationScreen, FeeScreen, LockedScreen, ReviewScreen } from "./src/screens/Status";
 import { Wallet } from "./src/screens/Wallet";
 import { Loading } from "./src/ui";
 
@@ -23,8 +23,10 @@ import { Loading } from "./src/ui";
 type Route =
   | { name: "loading" }
   | { name: "welcome"; expired?: boolean } | { name: "login" } | { name: "join" }
-  | { name: "fee"; fee: JoiningFee; firstJoin: boolean }
-  | { name: "locked"; inReview: boolean; note: string }
+  | { name: "review" }
+  | { name: "fee"; fee: JoiningFee }
+  | { name: "activation" }
+  | { name: "locked"; note: string }
   | { name: "registered" }
   | { name: "activated"; profile: Profile }
   | { name: "home"; profile: Profile }
@@ -62,11 +64,16 @@ function Root() {
       if (e instanceof ApiError && e.status === 401) {
         setRoute({ name: "welcome" });
       } else if (e instanceof ApiError && e.status === 403) {
+        // Onboarding: under verification → pay (only once verified) → wait for the admin to activate.
         const [fee, me] = await Promise.all([api.joiningFee().catch(() => null), api.me().catch(() => null)]);
-        if (fee && !fee.settled) setRoute({ name: "fee", fee, firstJoin: !fee.paid_at });
-        else setRoute({ name: "locked", inReview: Boolean(me && ["UNDER_REVIEW", "PENDING_DOCUMENTS"].includes(me.verification_status)), note: e.message });
+        const status = me?.verification_status ?? "";
+        if (["REGISTERED", "PENDING_DOCUMENTS", "UNDER_REVIEW"].includes(status)) setRoute({ name: "review" });
+        else if (status === "VERIFIED" && me?.is_active && fee && !fee.settled) setRoute({ name: "fee", fee });
+        else if (status === "VERIFIED" && me?.is_active && fee?.settled && !me.app_login_enabled) setRoute({ name: "activation" });
+        else setRoute({ name: "locked", note: e.message });
+        registerForPush().catch(() => undefined);  // "documents verified" / "account active" notifications
       } else {
-        setRoute({ name: "locked", inReview: false, note: e instanceof Error ? e.message : "Please try again." });
+        setRoute({ name: "locked", note: e instanceof Error ? e.message : "Please try again." });
       }
     } finally {
       setBusy(false);
@@ -103,8 +110,10 @@ function Root() {
     case "registered": return <Registered onContinue={() => void resolve()} />;
     case "activated": return <Activated onStart={() => { void markActivationSeen(route.profile.id); setRoute({ name: "home", profile: route.profile }); }} />;
     case "wallet": return <Wallet onBack={() => setRoute({ name: "home", profile: route.profile })} />;
-    case "fee": return <FeeScreen fee={route.fee} firstJoin={route.firstJoin} busy={busy} onRefresh={() => void resolve()} onSignOut={() => void doSignOut()} />;
-    case "locked": return <ReviewScreen inReview={route.inReview} note={route.note} busy={busy} onRefresh={() => void resolve()} onSignOut={() => void doSignOut()} />;
+    case "review": return <ReviewScreen busy={busy} onRefresh={() => void resolve()} onSignOut={() => void doSignOut()} />;
+    case "fee": return <FeeScreen fee={route.fee} busy={busy} onRefresh={() => void resolve()} onSignOut={() => void doSignOut()} />;
+    case "activation": return <ActivationScreen busy={busy} onRefresh={() => void resolve()} onSignOut={() => void doSignOut()} />;
+    case "locked": return <LockedScreen note={route.note} busy={busy} onRefresh={() => void resolve()} onSignOut={() => void doSignOut()} />;
     case "home": return <Home profile={route.profile} onOpenJob={(id) => setRoute({ name: "job", profile: route.profile, id })}
       onOpenWallet={() => setRoute({ name: "wallet", profile: route.profile })} onSignOut={() => void doSignOut()} />;
     case "job": return <JobDetail id={route.id} onBack={() => setRoute({ name: "home", profile: route.profile })} />;

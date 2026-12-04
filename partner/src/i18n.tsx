@@ -213,6 +213,16 @@ const en = {
   txAdjustment: "Adjustment",
   rechargeToJoin: "Recharge your wallet to finish joining. The first recharge includes the joining fee.",
   paidCheck: "Paid? Come back here and tap Check again.",
+  trackVerified: "Verified",
+  trackPayment: "Payment",
+  trackActivated: "Activated",
+  payAfterVerify: "Once your documents are verified, you can pay the joining fee here. We'll send you a notification.",
+  docsVerified: "Documents Verified!",
+  payToContinue: "Pay the joining fee online to continue.",
+  payOnline: "Pay",
+  paySecure: "Secure payment by Razorpay: UPI, cards, net banking.",
+  paymentReceived: "Payment Received!",
+  awaitingActivation: "Thank you! Our team will activate your account soon. You'll get a notification when you can start taking jobs.",
   language: "தமிழ்",
 };
 
@@ -427,6 +437,16 @@ const ta: Record<Key, string> = {
   txAdjustment: "சரிசெய்தல்",
   rechargeToJoin: "சேர்க்கையை முடிக்க வாலெட்டை ரீசார்ஜ் செய்யவும். முதல் ரீசார்ஜில் சேர்க்கை கட்டணம் அடங்கும்.",
   paidCheck: "பணம் செலுத்தினீர்களா? இங்கே வந்து மீண்டும் சரிபார் என்பதைத் தட்டவும்.",
+  trackVerified: "சரிபார்க்கப்பட்டது",
+  trackPayment: "கட்டணம்",
+  trackActivated: "செயல்படுத்தப்பட்டது",
+  payAfterVerify: "ஆவணங்கள் சரிபார்க்கப்பட்டதும் இங்கே சேர்க்கை கட்டணம் செலுத்தலாம். உங்களுக்கு அறிவிப்பு அனுப்புவோம்.",
+  docsVerified: "ஆவணங்கள் சரிபார்க்கப்பட்டன!",
+  payToContinue: "தொடர சேர்க்கை கட்டணத்தை ஆன்லைனில் செலுத்தவும்.",
+  payOnline: "செலுத்து",
+  paySecure: "Razorpay மூலம் பாதுகாப்பான கட்டணம்: UPI, கார்டு, நெட் பேங்கிங்.",
+  paymentReceived: "கட்டணம் பெறப்பட்டது!",
+  awaitingActivation: "நன்றி! எங்கள் குழு விரைவில் உங்கள் கணக்கைச் செயல்படுத்தும். வேலைகள் பெறத் தொடங்கும்போது அறிவிப்பு வரும்.",
   language: "English",
 };
 
