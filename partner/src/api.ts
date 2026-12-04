@@ -143,6 +143,7 @@ function errorMessage(payload: unknown): string | null {
 }
 
 const OFFLINE = "No internet connection. Check your network and try again.";
+const UPLOAD_FAILED = "The upload did not finish. Check your network (Wi-Fi is faster) and try again.";
 
 async function raw(path: string, method: string, body?: unknown, auth = true): Promise<Response> {
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
@@ -157,7 +158,7 @@ async function raw(path: string, method: string, body?: unknown, auth = true): P
       ...(body ? { body: isForm ? (body as FormData) : JSON.stringify(body) } : {}),
     });
   } catch {
-    throw new ApiError(OFFLINE, 0);
+    throw new ApiError(isForm ? UPLOAD_FAILED : OFFLINE, 0);
   }
 }
 

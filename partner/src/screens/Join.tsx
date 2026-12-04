@@ -1,3 +1,4 @@
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -15,6 +16,7 @@ import { errorText, normalise } from "./Auth";
 type DocKey = "aadhaar_front" | "aadhaar_back" | "pan" | "bank_passbook" | "address_proof" | "photo";
 type Docs = Record<DocKey, PickedFile | null>;
 const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_SIDE = 1600;
 
 /** "AC_SPECIALIST" → "AC", "WATER_TANK_CLEANING_SPECIALIST" → "Water tank cleaning". */
 function serviceName(code: string) {
@@ -36,6 +38,18 @@ async function pickImage(fromCamera: boolean, name: string, selfie = false): Pro
     : await ImagePicker.launchImageLibraryAsync(options);
   if (result.canceled || !result.assets?.[0]) return null;
   const a = result.assets[0];
+  // Phone cameras take 3–5 MB photos; five of them on mobile data outlast the server's 60-second limit and the
+  // upload fails. A 1600 px JPEG is ~300 KB and still sharp enough to read Aadhaar and PAN details.
+  if (Platform.OS !== "web") {
+    try {
+      const long = Math.max(a.width, a.height);
+      const ctx = ImageManipulator.manipulate(a.uri);
+      if (long > MAX_SIDE) ctx.resize(a.width >= a.height ? { width: MAX_SIDE } : { height: MAX_SIDE });
+      const image = await ctx.renderAsync();
+      const saved = await image.saveAsync({ compress: 0.7, format: SaveFormat.JPEG });
+      return { uri: saved.uri, name: `${name}.jpg`, type: "image/jpeg" };
+    } catch { /* fall back to the original photo */ }
+  }
   if (a.fileSize && a.fileSize > MAX_BYTES) return "too-big";
   const type = a.mimeType === "image/png" ? "image/png" : "image/jpeg";
   return { uri: a.uri, name: `${name}.${type === "image/png" ? "png" : "jpg"}`, type };
