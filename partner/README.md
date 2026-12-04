@@ -110,6 +110,24 @@ Expo sends the push through Firebase Cloud Messaging, so the partner app needs t
 
 iOS later: add an iOS app in Firebase (`com.nammapros.partner`) and let `eas build -p ios` create the APNs key.
 
+## Phone sign-in (Firebase)
+
+Firebase sends and checks the SMS code, like the customer app. The app sends the Firebase ID token to the API
+(`POST /api/v1/auth/firebase/partner/` to sign in; `firebase_token` with the join request), and the API checks the
+partner rules before issuing its own tokens. Expo Go and web have no Firebase module, so there the app falls back to the
+server's own code (`/auth/otp/request/`, development only).
+
+1. Firebase Console → project `nammapro-api` → Authentication → Sign-in method → **Phone** is on (already on for the customer app).
+2. Project settings → the Android app `com.nammapros.partner` → **Add fingerprint**: add the SHA-1 and SHA-256 of every key
+   that signs an APK you install. For EAS builds run `npx eas-cli credentials` → Android → the build profile → copy the
+   fingerprints. For Play Store releases, also add the **App signing key** fingerprints from Play Console → App integrity.
+   Without the right fingerprint Firebase refuses to send the code.
+3. Rebuild the APK (`npx eas-cli build -p android --profile preview`). A change to Firebase needs a new build, not an update.
+4. The API needs `FIREBASE_PROJECT_ID`, `FIREBASE_WEB_API_KEY` and `PHONE_AUTH_DISABLED=false` (set already for the customer app).
+
+For iOS, add an iOS app `com.nammapros.partner` in Firebase, put its `GoogleService-Info.plist` here and set
+`expo.ios.googleServicesFile` before building for iOS.
+
 ## Store builds (EAS)
 
 The app is linked to the `@xenfirm/nmpro-partner` EAS project, and `google-services.json` (Firebase project

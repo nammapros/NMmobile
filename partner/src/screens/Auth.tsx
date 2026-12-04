@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { Image, Linking, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
-import { PRIVACY_URL, api } from "../api";
+import { PRIVACY_URL, api, sendPhoneCode, type CodeSent } from "../api";
+import { PhoneCodeError } from "../firebasePhoneTypes";
 import { useI18n } from "../i18n";
 import { Button, color, Field, H1, Header, LangToggle, Logo, Muted, Notice, Screen, Skyline, Txt, useBack } from "../ui";
 
@@ -60,18 +61,18 @@ const normalise = (phone: string) => {
 export function Login({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
   const { t } = useI18n();
   const [phone, setPhone] = useState("");
-  const [challenge, setChallenge] = useState("");
+  const [sent, setSent] = useState<CodeSent | null>(null);
+  const challenge = sent !== null;
   const [code, setCode] = useState("");
-  const [devCode, setDevCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const reset = () => { setChallenge(""); setCode(""); setDevCode(""); };
+  const reset = () => { setSent(null); setCode(""); };
   useBack(challenge ? reset : onBack);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     setError("");
-    try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : t("retry")); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { setError(errorText(e, t)); } finally { setBusy(false); }
   };
 
   return (
@@ -87,22 +88,23 @@ export function Login({ onDone, onBack }: { onDone: () => void; onBack: () => vo
           <Muted>{t("codeSentTo")} {phone}</Muted>
           <Field label={t("code")} icon="keypad-outline" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ""))} keyboardType="number-pad"
             autoComplete="sms-otp" textContentType="oneTimeCode" maxLength={6} autoFocus />
-          {devCode ? <Notice tone="warn" text={`${t("devCode")}: ${devCode}`} /> : null}
+          {sent?.devCode ? <Notice tone="warn" text={`${t("devCode")}: ${sent.devCode}`} /> : null}
         </>
       ) : null}
       <Notice tone="error" text={error} />
       {!challenge ? (
         <Button title={t("sendCode")} iconRight="arrow-forward" busy={busy} disabled={phone.replace(/\D/g, "").length < 10}
           onPress={() => run(async () => {
-            const r = await api.otpRequest(normalise(phone));
-            setChallenge(r.challenge_id);
-            // A test code is shown only in development builds, never in a store build.
-            setDevCode(__DEV__ ? r.development_code ?? "" : "");
+            setSent(await sendPhoneCode(normalise(phone), "login"));
           })} />
       ) : (
         <>
           <Button title={t("verifyCode")} iconRight="arrow-forward" busy={busy} disabled={code.length < 4}
-            onPress={() => run(async () => { await api.otpVerify(normalise(phone), challenge, code); onDone(); })} />
+            onPress={() => run(async () => {
+              if (!sent) return;
+              await api.signIn(normalise(phone), await sent.verify(code));
+              onDone();
+            })} />
           <Button title={t("changeNumber")} kind="ghost" onPress={reset} />
         </>
       )}
@@ -110,4 +112,10 @@ export function Login({ onDone, onBack }: { onDone: () => void; onBack: () => vo
   );
 }
 
-export { normalise };
+/** The message to show for a failed step: sign-in problems in the partner's language, else the server's text. */
+function errorText(e: unknown, t: ReturnType<typeof useI18n>["t"]) {
+  if (e instanceof PhoneCodeError) return t(e.key);
+  return e instanceof Error ? e.message : t("retry");
+}
+
+export { errorText, normalise };

@@ -2,7 +2,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Image, Modal, Platform, Pressable, View } from "react-native";
-import { api, type JoinOptions, type PickedFile } from "../api";
+import { api, freshProof, sendPhoneCode, type CodeSent, type JoinOptions, type PhoneProof, type PickedFile } from "../api";
 import { WALLET_ENABLED } from "../config";
 import { useI18n } from "../i18n";
 import { TERMS } from "../terms";
@@ -10,7 +10,7 @@ import {
   Badge, Button, Card, Checkbox, Chip, color, Field, H1, H2, Header, Icon, Label, LangToggle, Muted, Notice, Progress, Row, s,
   Screen, SuccessBurst, Txt, useBack, type IconName,
 } from "../ui";
-import { normalise } from "./Auth";
+import { errorText, normalise } from "./Auth";
 
 type DocKey = "aadhaar_front" | "aadhaar_back" | "pan" | "bank_passbook" | "address_proof" | "photo";
 type Docs = Record<DocKey, PickedFile | null>;
@@ -66,9 +66,10 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
   const [altPhone, setAltPhone] = useState("");
   const [email, setEmail] = useState("");
   const [gps, setGps] = useState<{ latitude: number; longitude: number; place: string } | null>(null);
-  const [challenge, setChallenge] = useState("");
+  const [sent, setSent] = useState<CodeSent | null>(null);
+  const challenge = sent !== null;
   const [code, setCode] = useState("");
-  const [devCode, setDevCode] = useState("");
+  const [proof, setProof] = useState<PhoneProof | null>(null);
   const [skills, setSkills] = useState<string[]>([]);
   const [city, setCity] = useState("");
   const [zones, setZones] = useState<string[]>([]);
@@ -106,7 +107,7 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     setError("");
-    try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : t("retry")); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { setError(errorText(e, t)); } finally { setBusy(false); }
   };
 
   const getLocation = () => run(async () => {
@@ -133,7 +134,7 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
     const { address_proof, ...joinFiles } = docs;
     await api.joinRequest({
       name: name.trim(), phone: normalise(phone), city, experience_years: years || "0", skills: skills.join(","),
-      zone_ids: zones.join(","), consent: "true", challenge_id: challenge, code,
+      zone_ids: zones.join(","), consent: "true", ...(proof ? await freshProof(normalise(phone), proof) : {}),
       // Sent for when the API stores them; today it keeps name, phone, city, skills, areas and the KYC photos.
       ...(altPhone.trim() ? { alt_phone: normalise(altPhone) } : {}),
       ...(email.trim() ? { email: email.trim() } : {}),
@@ -152,7 +153,11 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
     return (
       <Screen header={header} footer={<>
         <Notice tone="error" text={error} />
-        <Button title={t("next")} iconRight="arrow-forward" disabled={!detailsDone} onPress={() => { setError(""); setStep(2); }} />
+        <Button title={t("next")} iconRight="arrow-forward" busy={busy} disabled={!detailsDone} onPress={() => run(async () => {
+          // Check the SMS code once, on leaving this step; the proof goes with the application.
+          if (!proof && sent) setProof(await sent.verify(code));
+          setStep(2);
+        })} />
       </>}>
         {progress}
         <View style={{ gap: 2 }}><H1>{t("registration")}</H1><Muted>{t("fillDetails")}</Muted></View>
@@ -161,9 +166,7 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
           right={!challenge ? (
             <Pressable accessibilityRole="button" disabled={busy || phone.replace(/\D/g, "").length < 10} style={sendBtn(phone.replace(/\D/g, "").length >= 10)}
               onPress={() => run(async () => {
-                const r = await api.joinOtp(normalise(phone));
-                setChallenge(r.challenge_id);
-                setDevCode(__DEV__ ? r.development_code ?? "" : "");
+                setSent(await sendPhoneCode(normalise(phone), "join"));
               })}>
               <Txt style={{ color: color.white, fontSize: 12, fontWeight: "600" }}>{t("sendCode")}</Txt>
             </Pressable>
@@ -171,9 +174,9 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
         {challenge ? (
           <>
             <Field label={t("code")} icon="keypad-outline" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ""))} keyboardType="number-pad" maxLength={6}
-              autoComplete="sms-otp" textContentType="oneTimeCode" />
-            {devCode ? <Notice tone="warn" text={`${t("devCode")}: ${devCode}`} /> : null}
-            <Pressable onPress={() => { setChallenge(""); setCode(""); setDevCode(""); }}>
+              autoComplete="sms-otp" textContentType="oneTimeCode" editable={!proof} />
+            {sent?.devCode ? <Notice tone="warn" text={`${t("devCode")}: ${sent.devCode}`} /> : null}
+            <Pressable onPress={() => { setSent(null); setCode(""); setProof(null); }}>
               <Txt style={{ color: color.wine, fontWeight: "600", fontSize: 13 }}>{t("changeNumber")}</Txt>
             </Pressable>
           </>

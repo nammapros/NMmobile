@@ -81,7 +81,9 @@
         {
           "locationWhenInUsePermission": "Share your location so we can send you jobs near you."
         }
-      ]
+      ],
+      "@react-native-firebase/app",
+      "@react-native-firebase/auth"
     ],
     "scheme": "nmpropartner",
     "primaryColor": "#800020",

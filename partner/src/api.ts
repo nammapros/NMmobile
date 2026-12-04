@@ -1,6 +1,7 @@
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import { firebasePhone } from "./firebasePhone";
 
 /** Backend: the NammaPros Django API. Set EXPO_PUBLIC_API_BASE_URL to point a dev build at a local server. */
 export const API_BASE =
@@ -110,6 +111,28 @@ export async function signOut() {
   pushToken = null;
   await writeTokens(null);
   if (refresh) await raw("/auth/logout/", "POST", { refresh }).catch(() => undefined);
+  await firebasePhone?.signOut();
+}
+
+/** How the partner proved the phone number: a Firebase ID token (app builds) or the server's own code. */
+export type PhoneProof = { firebase_token: string } | { challenge_id: string; code: string };
+export type CodeSent = { devCode: string; verify: (code: string) => Promise<PhoneProof> };
+
+/** Sends the sign-in code by SMS. Firebase sends it in the Android/iOS builds; elsewhere the server does. */
+export async function sendPhoneCode(phone: string, purpose: "login" | "join"): Promise<CodeSent> {
+  if (firebasePhone) {
+    const confirm = await firebasePhone.send(phone);
+    return { devCode: "", verify: async (code) => ({ firebase_token: await confirm(code) }) };
+  }
+  const r = purpose === "login" ? await api.otpRequest(phone) : await api.joinOtp(phone);
+  // A test code is shown only in development builds, never in a store build.
+  return { devCode: __DEV__ ? r.development_code ?? "" : "", verify: async (code) => ({ challenge_id: r.challenge_id, code }) };
+}
+
+/** Refreshes a Firebase proof before use (ID tokens last an hour); the server code needs nothing. */
+export async function freshProof(phone: string, proof: PhoneProof): Promise<PhoneProof> {
+  if (!("firebase_token" in proof) || !firebasePhone) return proof;
+  return { firebase_token: (await firebasePhone.freshToken(phone)) ?? proof.firebase_token };
 }
 
 function errorMessage(payload: unknown): string | null {
@@ -194,6 +217,14 @@ export const api = {
   otpVerify: async (phone_e164: string, challenge_id: string, code: string) => {
     const result = await request<Tokens & { id: number }>("/auth/otp/verify/", "POST", { phone_e164, challenge_id, code, app: "partner" });
     await writeTokens({ access: result.access, refresh: result.refresh });
+  },
+  signIn: async (phone_e164: string, proof: PhoneProof) => {
+    if ("firebase_token" in proof) {
+      const result = await request<Tokens & { id: number }>("/auth/firebase/partner/", "POST", { id_token: proof.firebase_token });
+      await writeTokens({ access: result.access, refresh: result.refresh });
+    } else {
+      await api.otpVerify(phone_e164, proof.challenge_id, proof.code);
+    }
   },
   joinOptions: () => request<JoinOptions>("/technicians/join-options/"),
   joinOtp: (phone: string) => request<{ challenge_id: string; development_code?: string }>("/technicians/join-otp/", "POST", { phone }),
