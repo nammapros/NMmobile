@@ -237,6 +237,11 @@ export const api = {
   joiningFee: () => request<JoiningFee>("/technicians/joining-fee/"),
   /** Razorpay payment link for the joining fee (server refuses until the documents are verified). */
   joiningFeeLink: () => request<{ payment_url: string; amount_paise: number }>("/technicians/joining-fee/link/", "POST", {}),
+  /** After the documents are uploaded: sends the application for review (409 = already sent, which is fine). */
+  submitApplication: () => request<Profile>("/technicians/submit/", "POST", {}).catch((e) => {
+    if (e instanceof ApiError && e.status === 409) return null;
+    throw e;
+  }),
   /** Extra documents after joining (kinds the server knows: ADDRESS, CERTIFICATION, …). */
   uploadDocument: async (kind: string, file: PickedFile) =>
     request<{ id: string }>("/technicians/documents/", "POST", await form({ kind }, { file })),

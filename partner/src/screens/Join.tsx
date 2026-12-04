@@ -1,9 +1,9 @@
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Image, Modal, Platform, Pressable, View } from "react-native";
-import { api, freshProof, sendPhoneCode, type CodeSent, type JoinOptions, type PhoneProof, type PickedFile } from "../api";
+import { ApiError, api, freshProof, sendPhoneCode, type CodeSent, type JoinOptions, type PhoneProof, type PickedFile } from "../api";
 import { WALLET_ENABLED } from "../config";
 import { useI18n } from "../i18n";
 import { TERMS } from "../terms";
@@ -69,6 +69,25 @@ const GROUPS: DocGroup[] = [
   { id: "photo", icon: "person-circle-outline", title: "livePhoto", hint: "takeSelfie", required: true, selfie: true, slots: [{ key: "photo", label: "uploadPhoto" }] },
 ];
 
+/** Photo → document kind the API stores. The bank passbook has no kind on the server yet, so it is not sent. */
+const UPLOADS: { key: DocKey; kind: string }[] = [
+  { key: "aadhaar_front", kind: "AADHAAR_FRONT" }, { key: "aadhaar_back", kind: "AADHAAR_BACK" },
+  { key: "pan", kind: "PAN" }, { key: "address_proof", kind: "ADDRESS" }, { key: "photo", kind: "PROFILE_PHOTO" },
+];
+
+/** Tries again after a dropped connection or a server hiccup (not after a refusal such as a bad photo). */
+async function withRetry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await fn();
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      if (attempt >= tries || (status !== 0 && status < 500)) throw e;
+      await new Promise((r) => setTimeout(r, 1500 * attempt));
+    }
+  }
+}
+
 export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack: () => void }) {
   const { t, lang } = useI18n();
   const lastStep = WALLET_ENABLED ? 4 : 3;
@@ -94,6 +113,9 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
+  const joined = useRef(false);
+  const uploaded = useRef<Partial<Record<DocKey, string>>>({});
 
   const loadOptions = useCallback(() => {
     setOptionsError(false);
@@ -144,21 +166,35 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
     if (f) { setError(""); setDocs((d) => ({ ...d, [key]: f })); }
   };
 
+  // Details go first in a small request (that also signs the partner in), then each photo on its own with
+  // automatic retries, then "submit for review". A weak signal only ever repeats the one photo that failed,
+  // and tapping the button again resumes where it stopped instead of starting over.
   const submit = () => run(async () => {
-    const { address_proof, ...joinFiles } = docs;
-    await api.joinRequest({
-      name: name.trim(), phone: normalise(phone), city, experience_years: years || "0", skills: skills.join(","),
-      zone_ids: zones.join(","), consent: "true", ...(proof ? await freshProof(normalise(phone), proof) : {}),
-      // Sent for when the API stores them; today it keeps name, phone, city, skills, areas and the KYC photos.
-      ...(altPhone.trim() ? { alt_phone: normalise(altPhone) } : {}),
-      ...(email.trim() ? { email: email.trim() } : {}),
-      ...(gps ? { latitude: gps.latitude.toFixed(6), longitude: gps.longitude.toFixed(6) } : {}),
-      ...(WALLET_ENABLED ? { terms_accepted: "true" } : {}),
-    }, joinFiles);
-    // Joining signs the partner in, so the address proof goes up as an ADDRESS document straight after.
-    if (address_proof) await api.uploadDocument("ADDRESS", address_proof).catch(() => undefined);
+    if (!joined.current) {
+      await api.joinRequest({
+        name: name.trim(), phone: normalise(phone), city, experience_years: years || "0", skills: skills.join(","),
+        zone_ids: zones.join(","), consent: "true", ...(proof ? await freshProof(normalise(phone), proof) : {}),
+        ...(altPhone.trim() ? { alt_phone: normalise(altPhone) } : {}),
+        ...(email.trim() ? { email: email.trim() } : {}),
+        ...(gps ? { latitude: gps.latitude.toFixed(6), longitude: gps.longitude.toFixed(6) } : {}),
+        ...(WALLET_ENABLED ? { terms_accepted: "true" } : {}),
+      }, {});
+      joined.current = true;
+    }
+    const todo = UPLOADS.filter(({ key }) => docs[key] && uploaded.current[key] !== docs[key]!.uri);
+    let n = UPLOADS.filter(({ key }) => docs[key]).length - todo.length;
+    const total = n + todo.length;
+    for (const { key, kind } of todo) {
+      setUploading({ done: n, total });
+      const file = docs[key]!;
+      await withRetry(() => api.uploadDocument(kind, file));
+      uploaded.current[key] = file.uri;
+      n += 1;
+    }
+    setUploading({ done: total, total });
+    await withRetry(() => api.submitApplication());
     onSubmitted();
-  });
+  }).finally(() => setUploading(null));
 
   const header = <Header logo onBack={goBack} right={<LangToggle />} />;
   const progress = <Progress step={step} of={lastStep} />;
@@ -252,6 +288,7 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
   if (step === 3) {
     return (
       <Screen header={header} footer={<>
+        {uploading ? <Muted center>{`${t("uploadingDocs")} ${Math.min(uploading.done + 1, uploading.total)} / ${uploading.total}`}</Muted> : null}
         <Notice tone="error" text={error} />
         <Button title={WALLET_ENABLED ? t("next") : t("uploadDocuments")} icon={WALLET_ENABLED ? undefined : "camera-outline"}
           iconRight={WALLET_ENABLED ? "arrow-forward" : undefined} busy={busy} disabled={!docsDone}
@@ -274,6 +311,7 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
   return (
     <Screen header={<Header title={t("agreement")} onBack={goBack} right={<LangToggle />} />} footer={<>
       <Checkbox checked={agreed} onPress={() => setAgreed(!agreed)}>{t("agree")}</Checkbox>
+      {uploading ? <Muted center>{`${t("uploadingDocs")} ${Math.min(uploading.done + 1, uploading.total)} / ${uploading.total}`}</Muted> : null}
       <Notice tone="error" text={error} />
       <Button title={t("continueBtn")} iconRight="arrow-forward" busy={busy} disabled={!agreed} onPress={() => void submit()} />
     </>}>
