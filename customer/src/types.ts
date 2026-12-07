@@ -160,6 +160,49 @@ export interface Quote {
   payment_policy?: "PREPAID" | "PAY_AT_VISIT" | "ADVANCE";
   discount_paise?: number;
   coupon_code?: string | null;
+  cancellation_terms?: CancellationTerms;
+}
+
+/** Cancellation & refund terms disclosed before payment (server: /policies/cancellation/). */
+export interface CancellationTerms {
+  version: string;
+  policy_url: string;
+  free_cancellation_hours: number;
+  late_cancellation_hours: number;
+  review_fee_paise: number;
+  late_fee_paise: number;
+  visit_fee_paise: number;
+  free_reschedules: number;
+  reschedule_fee_paise: number;
+  refund_initiation_business_days: number;
+}
+
+/** What cancelling costs right now, computed by the server for this booking. */
+export interface CancellationPreview {
+  allowed: boolean;
+  tier: "FREE" | "REVIEW" | "LATE" | "TECHNICIAN_EN_ROUTE" | "NOT_ALLOWED";
+  fee_paise: number;
+  refund_paise: number;
+  paid_paise: number;
+  requires_review: boolean;
+  message: string;
+  free_until?: string | null;
+}
+
+export interface ReschedulePreview {
+  allowed: boolean;
+  free: boolean;
+  fee_paise: number;
+  reschedules_used: number;
+  free_reschedules: number;
+  message: string;
+}
+
+export interface BookingRefund {
+  amount_paise: number;
+  status: string;
+  provider_refund_id?: string | null;
+  initiate_by?: string | null;
 }
 
 export interface TechnicianInfo {
@@ -217,6 +260,10 @@ export interface Booking {
   events?: BookingEvent[];
   can_cancel?: boolean;
   can_reschedule?: boolean;
+  cancellation?: CancellationPreview;
+  reschedule?: ReschedulePreview;
+  cancellation_terms?: CancellationTerms;
+  refunds?: BookingRefund[];
   version?: number;
   created_at?: string;
 }

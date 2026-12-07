@@ -1,9 +1,11 @@
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import { DEFAULT_CANCELLATION_TERMS } from "./policy";
 import type {
   Address,
   Booking,
+  CancellationTerms,
   CatalogResponse,
   Hold,
   PublicOffer,
@@ -25,6 +27,11 @@ const API_BASE_STORAGE_KEY = "nmpro.customer.api_base";
 const TOKENS_STORAGE_KEY = "nmpro.customer.tokens";
 const PROFILE_STORAGE_KEY = "nmpro.customer.profile";
 const DEMO_BOOKINGS_KEY = "nmpro.customer.demo_bookings";
+
+/** Server bookings have UUID ids; locally simulated demo bookings use "NP123456"-style ids. */
+export function isLocalDemoBookingId(id: string): boolean {
+  return !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+}
 
 export interface Tokens {
   access: string;
@@ -443,19 +450,32 @@ export const api = {
     throw new ApiError("Booking not found.", 404, "NOT_FOUND");
   },
 
-  // 9. Cancel booking
-  cancelBooking: async (id: string, expected_version = 1): Promise<any> => {
-    try {
-      if (currentTokens?.access) {
-        return await request(`/bookings/${id}/cancel/`, "POST", { expected_version });
-      }
-    } catch {
-      // Local demo fallback
+  // 9. Cancel booking. `accepted_fee_paise` is the charge shown on the confirm dialog: the server
+  // refuses the cancellation rather than apply a higher one.
+  cancelBooking: async (
+    id: string,
+    expected_version = 1,
+    accepted_fee_paise?: number,
+    reason = ""
+  ): Promise<any> => {
+    if (currentTokens?.access && !isLocalDemoBookingId(id)) {
+      const body: Record<string, unknown> = { expected_version, reason };
+      if (typeof accepted_fee_paise === "number") body.accepted_fee_paise = accepted_fee_paise;
+      return request(`/bookings/${id}/cancel/`, "POST", body);
     }
     const local = await getLocalDemoBookings();
     const updated = local.map((b) => (b.id === id ? { ...b, status: "CANCELLED" } : b));
     await setStoredItem(DEMO_BOOKINGS_KEY, JSON.stringify(updated));
     return { status: "CANCELLED", version: expected_version + 1 };
+  },
+
+  // 9b. Cancellation & refund terms shown before payment.
+  cancellationPolicy: async (): Promise<CancellationTerms> => {
+    try {
+      return await request<CancellationTerms>("/policies/cancellation/");
+    } catch {
+      return DEFAULT_CANCELLATION_TERMS;
+    }
   },
 
   // 10. Technician Live GPS Location

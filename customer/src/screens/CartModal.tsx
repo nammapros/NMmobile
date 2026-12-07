@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -20,9 +20,11 @@ import { api } from "../api";
 import { BrandAssets, getServiceListImage } from "../assets";
 import { formatInr } from "../components/ServiceCard";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
+import { checkoutSummary, DEFAULT_CANCELLATION_TERMS } from "../policy";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing, statusBarHeight } from "../theme";
-import type { Address, Booking } from "../types";
+import type { Address, Booking, CancellationTerms } from "../types";
+import { CancellationPolicyModal } from "./CancellationPolicyModal";
 
 export type CheckoutStep = "cart" | "slot" | "payment" | "confirmed";
 
@@ -97,6 +99,16 @@ export function CartModal() {
   const [newAddressText, setNewAddressText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null);
+  // Cancellation & refund terms, disclosed on the cart and payment steps before the customer pays.
+  const [cancellationTerms, setCancellationTerms] = useState<CancellationTerms>(DEFAULT_CANCELLATION_TERMS);
+  const [showPolicy, setShowPolicy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api.cancellationPolicy().then((t) => active && setCancellationTerms(t));
+    return () => {
+      active = false;
+    };
+  }, []);
 
   if (!isCartOpen) return null;
 
@@ -599,20 +611,18 @@ export function CartModal() {
 
                 <View style={styles.sectionDividerThick} />
 
-                {/* 5. Cancellation Policy (matching Image 4 & 6) */}
+                {/* 5. Cancellation & Refund Policy, from the terms this booking will be placed under */}
                 <View style={styles.cancellationSection}>
-                  <Text style={styles.cancellationHeading}>Cancellation policy</Text>
-                  <Text style={styles.cancellationBody}>
-                    Free cancellations if done more than 12 hrs before the service. A
-                    fee will be charged otherwise.
-                  </Text>
+                  <Text style={styles.cancellationHeading}>Cancellation &amp; refund policy</Text>
+                  {checkoutSummary(cancellationTerms).map((line) => (
+                    <Text key={line} style={styles.cancellationBody}>
+                      {"•"} {line}
+                    </Text>
+                  ))}
                   <Pressable
-                    onPress={() =>
-                      Alert.alert(
-                        "NammaPros Cancellation Policy",
-                        "• Free cancellation up to 12 hours prior to the slot.\n• Rescheduling is completely free anytime.\n• 100% refund for unfulfilled requests."
-                      )
-                    }
+                    onPress={() => setShowPolicy(true)}
+                    accessibilityRole="link"
+                    accessibilityLabel="Read the full cancellation and refund policy"
                   >
                     <Text style={styles.readPolicyLink}>Read full policy</Text>
                   </Pressable>
@@ -672,8 +682,11 @@ export function CartModal() {
                       <Text style={styles.brandActionBtnText}>Proceed to pay</Text>
                     </Pressable>
                     <Text style={styles.legalDisclaimer}>
-                      By proceeding, you agree to our T&C, Privacy and Cancellation
-                      Policy.
+                      By proceeding, you agree to our T&C, Privacy and{" "}
+                      <Text style={{ textDecorationLine: "underline" }} onPress={() => setShowPolicy(true)}>
+                        Cancellation &amp; Refund Policy
+                      </Text>
+                      .
                     </Text>
                   </>
                 )}
@@ -956,6 +969,22 @@ export function CartModal() {
                 contentContainerStyle={styles.paymentScrollContent}
                 showsVerticalScrollIndicator={false}
               >
+                {/* Policy disclosure before payment */}
+                <Pressable
+                  onPress={() => setShowPolicy(true)}
+                  style={styles.paymentPolicyNote}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancellation and refund policy"
+                >
+                  <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
+                  <Text style={styles.paymentPolicyText}>
+                    Free cancellation up to {cancellationTerms.free_cancellation_hours} hours before your slot,
+                    with any advance refunded in full. Later cancellations are charged only what the policy
+                    shows.{" "}
+                    <Text style={styles.readPolicyLink}>Read policy</Text>
+                  </Text>
+                </Pressable>
+
                 {/* 1. UPI Section with MOST POPULAR green badge */}
                 <View style={styles.paymentGroupHeaderRow}>
                   <Text style={styles.paymentGroupTitle}>UPI</Text>
@@ -1222,6 +1251,7 @@ export function CartModal() {
           )}
         </SwipeBackContainer>
       </SafeAreaView>
+      <CancellationPolicyModal visible={showPolicy} onClose={() => setShowPolicy(false)} />
     </Modal>
   );
 }
@@ -1615,6 +1645,22 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.muted,
     marginTop: 4,
+  },
+
+  paymentPolicyNote: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: colors.primarySoft,
+    borderRadius: radii.lg,
+    padding: spacing.md,
+    marginBottom: spacing.lg,
+  },
+  paymentPolicyText: {
+    flex: 1,
+    fontSize: 12.5,
+    color: colors.inkSecondary,
+    lineHeight: 18,
   },
 
   // Cancellation Section

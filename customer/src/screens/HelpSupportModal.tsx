@@ -32,7 +32,7 @@ const FAQS = [
   },
   {
     q: "Can I reschedule or cancel my booking?",
-    a: "Yes, you can reschedule or cancel anytime up to 2 hours before the scheduled slot with zero cancellation fees.",
+    a: "Yes. Cancel at least 8 hours before your slot for free, with any advance refunded in full. You can also reschedule once for free up to 8 hours before. Later changes are charged only what was shown at booking. Refunds go to your original payment method, initiated within 5-7 business days. See Account > Cancellation & Refund Policy.",
   },
 ];
 

@@ -18,6 +18,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { api, CLOUD_RUN_URL_1, CLOUD_RUN_URL_2 } from "../api";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
+import { CancellationPolicyModal } from "./CancellationPolicyModal";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
 
 export function AccountScreen() {
@@ -41,6 +42,7 @@ export function AccountScreen() {
   const [showPaymentMethodsModal, setShowPaymentMethodsModal] = useState(false);
   const [showBackendModal, setShowBackendModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
+  const [showPolicyModal, setShowPolicyModal] = useState(false);
   const [language, setLanguage] = useState<"en" | "ta">("en");
 
   // Developer ping state
@@ -324,7 +326,7 @@ export function AccountScreen() {
 
           {/* Cancellation & Refund */}
           <Pressable
-            onPress={() => Alert.alert("Cancellation & Refund Policy", "Free cancellation up to 2 hours prior to scheduled visit. 100% instant refund on prepaid bookings upon cancellation.")}
+            onPress={() => setShowPolicyModal(true)}
             style={styles.menuItem}
             accessibilityRole="button"
             accessibilityLabel="Cancellation and Refund Policy"
@@ -584,6 +586,7 @@ export function AccountScreen() {
           </SafeAreaView>
         </Modal>
       )}
+      <CancellationPolicyModal visible={showPolicyModal} onClose={() => setShowPolicyModal(false)} />
     </SwipeBackContainer>
   );
 }

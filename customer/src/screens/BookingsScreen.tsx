@@ -17,13 +17,20 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api } from "../api";
+import { api, isLocalDemoBookingId } from "../api";
 import { getServiceImage, ServiceBannerAssets } from "../assets";
 import { formatInr } from "../components/ServiceCard";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
+import {
+  cancellationConfirmText,
+  DEFAULT_CANCELLATION_TERMS,
+  estimateCancellation,
+  rupees,
+} from "../policy";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
 import type { Booking } from "../types";
+import { CancellationPolicyModal } from "./CancellationPolicyModal";
 
 export function BookingsScreen() {
   const {
@@ -41,6 +48,8 @@ export function BookingsScreen() {
   const [activeSegment, setActiveSegment] = useState<"upcoming" | "completed">("upcoming");
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showPolicy, setShowPolicy] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
 
   // Default simulated bookings matching Screen 17 in Mockup
   const defaultMockBookings: Booking[] = [
@@ -183,6 +192,58 @@ export function BookingsScreen() {
           `Chat connected with ${name}: "On my way to your address, reaching in ~15 mins."`
         );
       });
+  };
+
+  // Cancellation & Refund Policy: show the exact charge and refund before the customer confirms.
+  const handleCancelBooking = async (booking: Booking) => {
+    let fresh = booking;
+    if (!isLocalDemoBookingId(booking.id)) {
+      try {
+        fresh = await api.booking(booking.id);
+      } catch {
+        // Fall back to the copy we already have.
+      }
+    }
+    const terms = fresh.cancellation_terms || DEFAULT_CANCELLATION_TERMS;
+    const preview = fresh.cancellation || estimateCancellation(fresh, terms);
+    if (!preview.allowed) {
+      Alert.alert("Can't cancel in the app", preview.message, [
+        { text: "OK", style: "cancel" },
+        { text: "Contact support", onPress: () => setIsHelpModalOpen(true) },
+      ]);
+      return;
+    }
+    Alert.alert("Cancel this booking?", cancellationConfirmText(preview, terms), [
+      { text: "Keep booking", style: "cancel" },
+      {
+        text: preview.fee_paise > 0 ? `Cancel (${rupees(preview.fee_paise)} charge)` : "Cancel booking",
+        style: "destructive",
+        onPress: async () => {
+          setCancelling(true);
+          try {
+            const result = await api.cancelBooking(fresh.id, fresh.version ?? 1, preview.fee_paise);
+            Alert.alert("Booking cancelled", result?.message || cancellationConfirmText(preview, terms));
+            setActiveTrackingBooking(null);
+            loadBookings();
+          } catch (e) {
+            Alert.alert("Couldn't cancel", e instanceof Error ? e.message : "Please try again or contact support.");
+          } finally {
+            setCancelling(false);
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleReschedule = (booking: Booking) => {
+    const terms = booking.cancellation_terms || DEFAULT_CANCELLATION_TERMS;
+    const message =
+      booking.reschedule?.message ||
+      `One free reschedule up to ${terms.free_cancellation_hours} hours before your slot, subject to technician availability.`;
+    Alert.alert("Reschedule booking", `${message}\n\nOur support team will help you pick a new time.`, [
+      { text: "Close", style: "cancel" },
+      { text: "Contact support", onPress: () => setIsHelpModalOpen(true) },
+    ]);
   };
 
   const handleOpenRating = (booking: Booking) => {
@@ -516,6 +577,57 @@ export function BookingsScreen() {
 
                 <View style={styles.detailDivider} />
 
+                {/* Cancellation, rescheduling and refunds under the policy this booking was placed with */}
+                {activeTrackingBooking && (() => {
+                  const b = activeTrackingBooking;
+                  const terms = b.cancellation_terms || DEFAULT_CANCELLATION_TERMS;
+                  const preview = b.cancellation || estimateCancellation(b, terms);
+                  const closed = ["CANCELLED", "COMPLETED", "CLOSED", "EXPIRED"].includes(b.status);
+                  return (
+                    <View style={styles.policyBox}>
+                      <Text style={styles.policyBoxTitle}>Cancellation &amp; refunds</Text>
+                      {!closed && <Text style={styles.policyBoxText}>{preview.message}</Text>}
+                      {(b.refunds || []).map((r, i) => (
+                        <Text key={i} style={styles.policyBoxText}>
+                          Refund {rupees(r.amount_paise)}: {r.status.toLowerCase().replace("_", " ")}
+                          {r.initiate_by && r.status === "REQUESTED"
+                            ? ` (to be initiated by ${new Date(r.initiate_by).toLocaleDateString("en-IN")})`
+                            : ""}
+                          {r.provider_refund_id ? ` - ref ${r.provider_refund_id}` : ""}
+                        </Text>
+                      ))}
+                      {!closed && (
+                        <View style={styles.policyActions}>
+                          <Pressable
+                            onPress={() => handleReschedule(b)}
+                            style={styles.policyBtn}
+                            accessibilityRole="button"
+                            accessibilityLabel="Reschedule booking"
+                          >
+                            <Text style={styles.policyBtnText}>Reschedule</Text>
+                          </Pressable>
+                          <Pressable
+                            onPress={() => handleCancelBooking(b)}
+                            disabled={cancelling}
+                            style={[styles.policyBtn, styles.policyBtnDanger, cancelling && { opacity: 0.6 }]}
+                            accessibilityRole="button"
+                            accessibilityLabel="Cancel booking"
+                          >
+                            <Text style={[styles.policyBtnText, styles.policyBtnDangerText]}>
+                              {cancelling ? "Cancelling..." : "Cancel booking"}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      )}
+                      <Pressable onPress={() => setShowPolicy(true)} accessibilityRole="link">
+                        <Text style={styles.policyLink}>Cancellation &amp; Refund Policy</Text>
+                      </Pressable>
+                    </View>
+                  );
+                })()}
+
+                <View style={styles.detailDivider} />
+
                 {/* Need Help link */}
                 <Pressable
                   onPress={() => setIsHelpModalOpen(true)}
@@ -542,6 +654,11 @@ export function BookingsScreen() {
             </ScrollView>
           </SwipeBackContainer>
         </SafeAreaView>
+        <CancellationPolicyModal
+          visible={showPolicy}
+          onClose={() => setShowPolicy(false)}
+          terms={activeTrackingBooking?.cancellation_terms}
+        />
       </Modal>
     )}
   </SwipeBackContainer>
@@ -549,6 +666,52 @@ export function BookingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  policyBox: {
+    gap: 6,
+    paddingVertical: spacing.sm,
+  },
+  policyBoxTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: colors.ink,
+  },
+  policyBoxText: {
+    fontSize: 13,
+    color: colors.body,
+    lineHeight: 18,
+  },
+  policyActions: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  policyBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    backgroundColor: colors.surface,
+  },
+  policyBtnText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.ink,
+  },
+  policyBtnDanger: {
+    borderColor: colors.danger,
+  },
+  policyBtnDangerText: {
+    color: colors.danger,
+  },
+  policyLink: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.primary,
+    textDecorationLine: "underline",
+    marginTop: 2,
+  },
   container: {
     flex: 1,
     backgroundColor: colors.canvas,
