@@ -172,7 +172,8 @@ async function request<T>(
   path: string,
   method = "GET",
   body?: unknown,
-  customHeaders?: Record<string, string>
+  customHeaders?: Record<string, string>,
+  retried = false
 ): Promise<T> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 12000);
@@ -216,21 +217,24 @@ async function request<T>(
         : undefined,
     });
 
-    if (response.status === 401 && currentTokens?.refresh) {
+    // An expired access token (it lasts an hour) comes back as 403 AUTHENTICATION_FAILED, not 401, because the
+    // API's bearer check names no auth scheme. Either way: renew it once and retry.
+    let errorData: any = undefined;
+    let authExpired = response.status === 401;
+    if (response.status === 403) {
+      errorData = await response.json().catch(() => null);
+      authExpired = errorData?.error?.code === "AUTHENTICATION_FAILED";
+    }
+    if (authExpired && currentTokens?.refresh && !retried) {
       const refreshed = await tryRefreshToken();
       if (refreshed) {
         clearTimeout(timeoutId);
-        return request<T>(path, method, body, customHeaders);
+        return request<T>(path, method, body, customHeaders, true);
       }
     }
 
     if (!response.ok) {
-      let errorData: any = null;
-      try {
-        errorData = await response.json();
-      } catch {
-        errorData = null;
-      }
+      if (errorData === undefined) errorData = await response.json().catch(() => null);
       const message =
         errorData?.error?.message ??
         errorData?.detail ??

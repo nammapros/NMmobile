@@ -211,14 +211,21 @@ async function refreshTokens(): Promise<RefreshResult> {
 export async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const hadSession = Boolean(tokens?.access);
   let res = await raw(path, method, body);
-  if (res.status === 401 && hadSession) {
+  // The API answers an expired access token (it lasts an hour) with 403 AUTHENTICATION_FAILED, not 401,
+  // because its bearer check names no auth scheme. Both mean "renew the token and try again".
+  let payload: unknown = undefined;
+  if (res.status === 403 && hadSession) {
+    payload = await res.json().catch(() => null);
+    if ((payload as { error?: { code?: string } } | null)?.error?.code === "AUTHENTICATION_FAILED") payload = "renew";
+  }
+  if ((res.status === 401 || payload === "renew") && hadSession) {
     const refreshed = await refreshTokens();
-    if (refreshed === "ok") res = await raw(path, method, body);
-    else if (refreshed === "expired") sessionExpired?.();
+    if (refreshed === "ok") { res = await raw(path, method, body); payload = undefined; }
+    else if (refreshed === "expired") { sessionExpired?.(); throw new ApiError("Please sign in again.", 401); }
     else throw new ApiError(OFFLINE, 0);
   }
   if (!res.ok) {
-    const payload = await res.json().catch(() => null);
+    if (payload === undefined || payload === "renew") payload = await res.json().catch(() => null);
     throw new ApiError(errorMessage(payload) ?? "Something went wrong. Please try again.", res.status);
   }
   if (res.status === 204) return undefined as T;
