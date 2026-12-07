@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Linking, Platform, View } from "react-native";
 import { api, type CollectInfo, type Job, type JobAction } from "../api";
 import { useI18n } from "../i18n";
-import { Button, Card, color, Field, H1, H2, Header, Label, LangToggle, Muted, Notice, Screen, Txt as Text, useBack } from "../ui";
+import { pickImage, withRetry } from "../photos";
+import { PickSheet } from "../pickSheet";
+import { Button, Card, color, Field, H1, H2, Header, Label, LangToggle, Muted, Notice, Screen, Txt as Text, UploadTile, useBack } from "../ui";
 import { statusLabel, when } from "./Home";
 
 const rupees = (paise: number) =>
@@ -122,6 +124,7 @@ export function JobDetail({ id, onBack }: { id: string; onBack: () => void }) {
           {job.status === "AWAITING_QUOTATION_APPROVAL" && (
             <Awaiting job={job} busy={busy} onRefresh={() => void run(async () => undefined)} onStart={(otp) => void step("start-work", otp)} />
           )}
+          {PHOTO_STATUSES.includes(job.status) && <JobPhotos jobId={id} />}
           {job.status === "IN_PROGRESS" && <Complete busy={busy} onSubmit={(body) => void run(() => api.complete(id, body), t("jobDone"))} />}
           {job.status === "SERVICE_COMPLETED" && <Notice text={t("jobDone")} />}
           {collect && (job.status === "IN_PROGRESS" || job.status === "SERVICE_COMPLETED") && (
@@ -308,6 +311,48 @@ function Collect({ info, busy, onCollect }: { info: CollectInfo; busy: boolean; 
       {info.upi_uri ? <Button title={t("openUpi")} kind="secondary" onPress={() => void Linking.openURL(info.upi_uri).catch(() => undefined)} /> : null}
       <Field label={t("upiRef")} value={upiRef} onChangeText={(v) => setUpiRef(v.slice(0, 40))} />
       <Button title={t("collectUpi")} kind="ok" busy={busy} onPress={() => ask("UPI")} />
+    </Card>
+  );
+}
+
+/** Before and after photos: taken while inspecting or working, sent straight to the job record. */
+const PHOTO_STATUSES = ["INSPECTING", "AWAITING_QUOTATION_APPROVAL", "IN_PROGRESS"];
+function JobPhotos({ jobId }: { jobId: string }) {
+  const { t } = useI18n();
+  const [shots, setShots] = useState<{ BEFORE?: string; AFTER?: string }>({});
+  const [sheet, setSheet] = useState<"BEFORE" | "AFTER" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const take = async (kind: "BEFORE" | "AFTER", camera: boolean) => {
+    setSheet(null);
+    const f = await pickImage(camera, `${kind.toLowerCase()}-${jobId.slice(0, 8)}`);
+    if (f === "too-big") { setError(t("photoTooBig")); return; }
+    if (!f) return;
+    setBusy(true);
+    setError("");
+    try {
+      await withRetry(() => api.uploadJobPhoto(jobId, kind, f));
+      setShots((p) => ({ ...p, [kind]: f.uri }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("retry"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card>
+      <H2>{t("jobPhotos")}</H2>
+      <Muted>{t("jobPhotosHint")}</Muted>
+      <View style={{ flexDirection: "row", gap: 12 }}>
+        <UploadTile label={t("beforePhoto")} icon="camera-outline" uri={shots.BEFORE} onPress={() => !busy && setSheet("BEFORE")} />
+        <UploadTile label={t("afterPhoto")} icon="camera-outline" uri={shots.AFTER} onPress={() => !busy && setSheet("AFTER")} />
+      </View>
+      {busy ? <Muted center>{t("uploadingDocs")}…</Muted> : null}
+      <Notice tone="error" text={error} />
+      <PickSheet title={sheet === "AFTER" ? t("afterPhoto") : t("beforePhoto")} visible={!!sheet}
+        onPick={(camera) => sheet && void take(sheet, camera)} onClose={() => setSheet(null)} />
     </Card>
   );
 }

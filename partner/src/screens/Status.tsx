@@ -2,7 +2,11 @@ import React, { useEffect, useState } from "react";
 import * as Notifications from "expo-notifications";
 import { AppState, Linking, Platform, View } from "react-native";
 import { AccountActions } from "../account";
-import { api, type JoiningFee } from "../api";
+import { api, type JoiningFee, type Profile } from "../api";
+import { DOC_KIND, pickImage, withRetry, type DocKey, type Docs } from "../photos";
+import { PickSheet } from "../pickSheet";
+import { DOC_SECTIONS, TileRow, type DocSlot } from "./Join";
+import { errorText } from "./Auth";
 import { SUPPORT_WHATSAPP, WALLET_ENABLED } from "../config";
 import { useI18n } from "../i18n";
 import { Badge, Button, Card, color, H1, Header, Icon, LangToggle, Muted, Notice, Screen, SuccessBurst, Tracker, Txt, useBack } from "../ui";
@@ -144,6 +148,83 @@ export function Activated({ onStart }: { onStart: () => void }) {
       <Muted center>{t("profileActivatedSub")}</Muted>
       <Tracker step={5} />
       <Badge icon="megaphone-outline" size={80} />
+    </Screen>
+  );
+}
+
+/**
+ * The team rejected the application: show why, let the partner replace the documents, and send it back for review
+ * (POST /technicians/documents/ for each new photo, then /technicians/submit/).
+ */
+export function ResubmitScreen({ profile, ...props }: Common & { profile: Profile }) {
+  const { t } = useI18n();
+  const [docs, setDocs] = useState<Docs>({});
+  const [sheet, setSheet] = useState<DocSlot | null>(null);
+  const [sending, setSending] = useState(false);
+  const [progress, setProgress] = useState("");
+  const [error, setError] = useState("");
+  useBack(sheet ? () => setSheet(null) : null);
+  const rejectedKinds = new Set(profile.documents.filter((d) => d.status === "REJECTED").map((d) => d.kind));
+  const sections = DOC_SECTIONS.filter((sec) => sec.slots.some((slot) => DOC_KIND[slot.key]));
+  const picked = (Object.keys(docs) as DocKey[]).filter((k) => DOC_KIND[k]);
+
+  const pick = async (slot: DocSlot, camera: boolean) => {
+    setSheet(null);
+    const f = await pickImage(camera, slot.key, slot.selfie);
+    if (f === "too-big") { setError(t("photoTooBig")); return; }
+    if (f) { setError(""); setDocs((d) => ({ ...d, [slot.key]: f })); }
+  };
+
+  const send = async () => {
+    setSending(true);
+    setError("");
+    try {
+      for (const [i, key] of picked.entries()) {
+        setProgress(`${t("uploadingDocs")} ${i + 1} / ${picked.length}`);
+        await withRetry(() => api.uploadDocument(DOC_KIND[key]!, docs[key]!));
+      }
+      setProgress("");
+      await withRetry(() => api.submitApplication());
+      props.onRefresh();
+    } catch (e) {
+      setError(errorText(e, t));
+    } finally {
+      setSending(false);
+      setProgress("");
+    }
+  };
+
+  return (
+    <Screen header={<Header logo right={<LangToggle />} />} footer={<>
+      {progress ? <Muted center>{progress}</Muted> : null}
+      <Notice tone="error" text={error} />
+      <Button title={t("sendAgain")} icon="cloud-upload-outline" busy={sending} disabled={picked.length === 0} onPress={() => void send()} />
+    </>}>
+      <Badge icon="alert-circle-outline" size={84} tint={color.err} bg={color.errBg} />
+      <H1 center>{t("notApprovedTitle")}</H1>
+      <Muted center>{t("notApprovedSub")}</Muted>
+      <Card style={{ backgroundColor: color.errBg, borderColor: color.errBg }}>
+        <Txt style={{ fontWeight: "600", color: color.err }}>{t("reasonLabel")}</Txt>
+        <Txt style={{ color: color.ink }}>{profile.review_note || t("noReasonGiven")}</Txt>
+      </Card>
+      <Txt style={{ fontWeight: "600", fontSize: 16 }}>{t("replaceDocs")}</Txt>
+      {sections.map((sec) => (
+        <View key={sec.title} style={{ gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Txt style={{ fontWeight: "600" }}>{t(sec.title)}</Txt>
+            {sec.slots.some((slot) => rejectedKinds.has(DOC_KIND[slot.key]!)) && (
+              <View style={{ backgroundColor: color.errBg, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 }}>
+                <Txt style={{ fontSize: 11, color: color.err, fontWeight: "600" }}>{t("needsNewPhoto")}</Txt>
+              </View>
+            )}
+          </View>
+          <TileRow slots={sec.slots} docs={docs} onTap={setSheet} />
+        </View>
+      ))}
+      <Button title={t("contactSupport")} kind="ghost" icon="logo-whatsapp" onPress={openSupport} />
+      <AccountActions onSignOut={props.onSignOut} />
+      <PickSheet title={sheet ? t(sheet.label) : ""} selfie={sheet?.selfie} visible={!!sheet}
+        onPick={(camera) => sheet && void pick(sheet, camera)} onClose={() => setSheet(null)} />
     </Screen>
   );
 }

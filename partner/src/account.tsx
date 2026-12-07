@@ -14,7 +14,7 @@ export function PrivacyLink() {
  * Privacy policy, account deletion and sign-out. Deletion files a request with the server
  * (POST /account/data-requests/); the team completes it within the policy's deadline. Then the partner is signed out.
  */
-export function AccountActions({ onSignOut }: { onSignOut: () => void }) {
+export function useDeleteAccount(onSignOut: () => void) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -45,6 +45,12 @@ export function AccountActions({ onSignOut }: { onSignOut: () => void }) {
     ]);
   };
 
+  return { confirmDelete, busy, error };
+}
+
+export function AccountActions({ onSignOut }: { onSignOut: () => void }) {
+  const { t } = useI18n();
+  const { confirmDelete, busy, error } = useDeleteAccount(onSignOut);
   return (
     <>
       <PrivacyLink />

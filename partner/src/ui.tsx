@@ -325,6 +325,100 @@ export function Loading() {
   );
 }
 
+/** Numbered steps joined by a line (1 — 2 — 3 — 4), the current one filled, finished ones ticked. */
+export function StepDots({ step, labels }: { step: number; labels: string[] }) {
+  return (
+    <View style={{ gap: 8 }} accessibilityLabel={`${step} / ${labels.length} · ${labels[step - 1]}`}>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        {labels.map((_, i) => {
+          const n = i + 1;
+          const done = n < step;
+          const now = n === step;
+          return (
+            <React.Fragment key={n}>
+              {i > 0 && <View style={{ flex: 1, height: 2, backgroundColor: n <= step ? color.wine : color.line }} />}
+              <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center",
+                backgroundColor: done || now ? color.wine : color.white, borderWidth: 1.5, borderColor: done || now ? color.wine : color.line }}>
+                {done ? <Icon name="checkmark" size={16} tint={color.white} />
+                  : <Txt style={{ fontSize: 13, fontWeight: "600", color: now ? color.white : color.muted }}>{n}</Txt>}
+              </View>
+            </React.Fragment>
+          );
+        })}
+      </View>
+      <Txt style={{ fontSize: 12, color: color.muted }}>{labels[step - 1]}</Txt>
+    </View>
+  );
+}
+
+/** Dashed tile that takes a photo ("+ Upload Front"); shows the photo with a green tick once picked. */
+export function UploadTile({ label, icon = "id-card-outline", uri, onPress, hint }: {
+  label: string; icon?: IconName; uri?: string; onPress: () => void; hint?: string;
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ checked: !!uri }} onPress={onPress}
+      style={({ pressed }) => [s.tile, uri && { borderStyle: "solid", borderColor: color.ok, backgroundColor: color.white }, pressed && { opacity: 0.85 }]}>
+      {uri ? (
+        <>
+          <Image source={{ uri }} style={{ width: "100%", height: 86, borderRadius: 10 }} resizeMode="cover" />
+          <View style={{ position: "absolute", top: 6, right: 6, backgroundColor: color.white, borderRadius: 12 }}>
+            <Icon name="checkmark-circle" size={24} tint={color.ok} />
+          </View>
+          <Txt style={{ fontSize: 12, color: color.ok, fontWeight: "600" }} numberOfLines={1}>{label}</Txt>
+        </>
+      ) : (
+        <>
+          <View style={{ height: 52, justifyContent: "center" }}><Icon name={icon} size={30} tint={color.wine} /></View>
+          <Txt style={{ fontSize: 13, fontWeight: "600", textAlign: "center" }} numberOfLines={2}>+ {label}</Txt>
+          {hint ? <Txt style={{ fontSize: 11, color: color.muted, textAlign: "center" }} numberOfLines={2}>{hint}</Txt> : null}
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+/** Small figure card on Home: "12 New requests". */
+export function StatCard({ icon, value, label, highlight, onPress }: {
+  icon: IconName; value: string | number; label: string; highlight?: boolean; onPress?: () => void;
+}) {
+  return (
+    <Pressable accessibilityRole={onPress ? "button" : undefined} onPress={onPress} disabled={!onPress}
+      style={[s.stat, highlight && { backgroundColor: color.rose, borderColor: color.blush }]}>
+      <Icon name={icon} size={20} tint={color.wine} />
+      <Txt style={{ fontSize: 24, fontWeight: "700", color: color.ink }}>{value}</Txt>
+      <Txt style={{ fontSize: 12, color: color.muted }} numberOfLines={2}>{label}</Txt>
+    </Pressable>
+  );
+}
+
+export type Tab = "home" | "jobs" | "earnings" | "profile";
+/** Bottom navigation: Home, Jobs, Earnings, Profile. */
+export function TabBar({ tab, onTab, badge }: { tab: Tab; onTab: (t: Tab) => void; badge?: number }) {
+  const { t } = useI18n();
+  const items: { key: Tab; icon: IconName; on: IconName; label: TextKey }[] = [
+    { key: "home", icon: "home-outline", on: "home", label: "tabHome" },
+    { key: "jobs", icon: "calendar-outline", on: "calendar", label: "tabJobs" },
+    { key: "earnings", icon: "wallet-outline", on: "wallet", label: "tabEarnings" },
+    { key: "profile", icon: "person-outline", on: "person", label: "tabProfile" },
+  ];
+  return (
+    <SafeAreaView edges={["bottom"]} style={s.tabBar}>
+      {items.map((it) => {
+        const on = tab === it.key;
+        return (
+          <Pressable key={it.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onTab(it.key)} style={s.tabItem}>
+            <View>
+              <Icon name={on ? it.on : it.icon} size={23} tint={on ? color.wine : color.muted} />
+              {it.key === "home" && badge ? <View style={s.tabBadge} /> : null}
+            </View>
+            <Txt style={{ fontSize: 11, color: on ? color.wine : color.muted, fontWeight: on ? "600" : "400" }}>{t(it.label)}</Txt>
+          </Pressable>
+        );
+      })}
+    </SafeAreaView>
+  );
+}
+
 export const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: color.white },
   content: { padding: 20, gap: 14, paddingBottom: 120 },
@@ -362,5 +456,11 @@ export const s = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   box: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: color.blush, backgroundColor: color.white, alignItems: "center", justifyContent: "center", marginTop: 1 },
   notice: { borderRadius: 14, padding: 12, flexDirection: "row", gap: 10, alignItems: "center" },
+  tile: { flex: 1, minHeight: 128, borderRadius: 14, borderWidth: 1.5, borderStyle: "dashed", borderColor: color.blush,
+    backgroundColor: color.roseSoft, alignItems: "center", justifyContent: "center", padding: 8, gap: 4 },
+  stat: { flex: 1, borderRadius: 16, borderWidth: 1, borderColor: color.line, backgroundColor: color.white, padding: 12, gap: 4 },
+  tabBar: { flexDirection: "row", borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.white, paddingTop: 6 },
+  tabItem: { flex: 1, alignItems: "center", gap: 2, paddingVertical: 4 },
+  tabBadge: { position: "absolute", top: -1, right: -3, width: 9, height: 9, borderRadius: 5, backgroundColor: color.err, borderWidth: 1.5, borderColor: color.white },
   dot: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: color.line, backgroundColor: color.white, alignItems: "center", justifyContent: "center" },
 });

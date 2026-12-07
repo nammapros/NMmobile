@@ -11,7 +11,7 @@ import { Login, Welcome } from "./src/screens/Auth";
 import { Home } from "./src/screens/Home";
 import { JobDetail } from "./src/screens/JobDetail";
 import { Join, Registered } from "./src/screens/Join";
-import { Activated, ActivationScreen, FeeScreen, LockedScreen, ReviewScreen } from "./src/screens/Status";
+import { Activated, ActivationScreen, FeeScreen, LockedScreen, ResubmitScreen, ReviewScreen } from "./src/screens/Status";
 import { Wallet } from "./src/screens/Wallet";
 import { Loading } from "./src/ui";
 
@@ -27,6 +27,7 @@ type Route =
   | { name: "fee"; fee: JoiningFee }
   | { name: "activation" }
   | { name: "locked"; note: string }
+  | { name: "rejected"; profile: Profile }
   | { name: "registered" }
   | { name: "activated"; profile: Profile }
   | { name: "home"; profile: Profile }
@@ -68,6 +69,7 @@ function Root() {
         const [fee, me] = await Promise.all([api.joiningFee().catch(() => null), api.me().catch(() => null)]);
         const status = me?.verification_status ?? "";
         if (["REGISTERED", "PENDING_DOCUMENTS", "UNDER_REVIEW"].includes(status)) setRoute({ name: "review" });
+        else if (status === "REJECTED" && me) setRoute({ name: "rejected", profile: me });
         else if (status === "VERIFIED" && me?.is_active && fee && !fee.settled) setRoute({ name: "fee", fee });
         else if (status === "VERIFIED" && me?.is_active && fee?.settled && !me.app_login_enabled) setRoute({ name: "activation" });
         else setRoute({ name: "locked", note: e.message });
@@ -113,6 +115,7 @@ function Root() {
     case "review": return <ReviewScreen busy={busy} onRefresh={() => void resolve()} onSignOut={() => void doSignOut()} />;
     case "fee": return <FeeScreen fee={route.fee} busy={busy} onRefresh={() => void resolve()} onSignOut={() => void doSignOut()} />;
     case "activation": return <ActivationScreen busy={busy} onRefresh={() => void resolve()} onSignOut={() => void doSignOut()} />;
+    case "rejected": return <ResubmitScreen profile={route.profile} busy={busy} onRefresh={() => void resolve()} onSignOut={() => void doSignOut()} />;
     case "locked": return <LockedScreen note={route.note} busy={busy} onRefresh={() => void resolve()} onSignOut={() => void doSignOut()} />;
     case "home": return <Home profile={route.profile} onOpenJob={(id) => setRoute({ name: "job", profile: route.profile, id })}
       onOpenWallet={() => setRoute({ name: "wallet", profile: route.profile })} onSignOut={() => void doSignOut()} />;

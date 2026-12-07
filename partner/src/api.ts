@@ -18,6 +18,14 @@ export type Profile = {
   skills: { id: string; code: string; is_verified: boolean }[];
   zones: { id: string; name: string; postal_code: string }[];
   documents: { id: string; kind: string; status: string }[];
+  /** Why the team rejected the application (only while REJECTED). */
+  review_note?: string;
+};
+/** What customers paid the partner directly, for a day, a month or a custom range (GET /technicians/earnings/report/). */
+export type EarningsReport = {
+  period: string; from: string; to: string; jobs: number;
+  totals: { CASH: number; UPI: number; ALL: number };
+  rows: { id: string; date: string; booking_reference: string; service: string; job_id: string; amount_paise: number; method: string; kind: string }[];
 };
 export type Offer = {
   id: string; status: string; expires_at: string; booking_reference: string; service: string; package: string;
@@ -267,6 +275,12 @@ export const api = {
   /** Extra documents after joining (kinds the server knows: ADDRESS, CERTIFICATION, …). */
   uploadDocument: async (kind: string, file: PickedFile) =>
     request<{ id: string }>("/technicians/documents/", "POST", await form({ kind }, { file })),
+
+  /** Before/after photo for an active job (the server takes them while inspecting or working). */
+  uploadJobPhoto: async (jobId: string, kind: "BEFORE" | "AFTER", file: PickedFile) =>
+    request<{ id: string }>("/technicians/documents/", "POST", await form({ kind, job_id: jobId }, { file })),
+  earnings: (params: Record<string, string>) =>
+    request<EarningsReport>(`/technicians/earnings/report/?${new URLSearchParams(params).toString()}`),
 
   // Wallet (planned, see Wallet type)
   wallet: () => request<Wallet>("/technicians/wallet/"),
