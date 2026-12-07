@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Modal, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AGREEMENT, AGREEMENT_INTRO } from "./agreement";
-import { WALLET_ENABLED } from "./config";
+import { useWalletEnabled } from "./config";
 import { useI18n } from "./i18n";
 import { TERMS } from "./terms";
 import { Button, Card, color, H2, Icon, Muted, Txt } from "./ui";
@@ -11,7 +11,8 @@ import { Button, Card, color, H2, Icon, Muted, Txt } from "./ui";
 export function AgreementView() {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState<number | null>(0);
-  const sections = WALLET_ENABLED ? [...AGREEMENT, { title: t("walletTerms"), points: TERMS[lang] }] : AGREEMENT;
+  const walletOn = useWalletEnabled();
+  const sections = walletOn ? [...AGREEMENT, { title: t("walletTerms"), points: TERMS[lang] }] : AGREEMENT;
   return (
     <Card style={{ gap: 0, paddingVertical: 6 }}>
       <View style={{ flexDirection: "row", gap: 10, alignItems: "center", paddingVertical: 10 }}>

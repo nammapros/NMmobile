@@ -7,7 +7,7 @@ import { DOC_KIND, pickImage, withRetry, type DocKey, type Docs } from "../photo
 import { PickSheet } from "../pickSheet";
 import { DOC_SECTIONS, TileRow, type DocSlot } from "./Join";
 import { errorText } from "./Auth";
-import { SUPPORT_WHATSAPP, WALLET_ENABLED } from "../config";
+import { SUPPORT_WHATSAPP, useWalletEnabled } from "../config";
 import { useI18n } from "../i18n";
 import { Badge, Button, Card, color, H1, Header, Icon, LangToggle, Muted, Notice, Screen, SuccessBurst, Tracker, Txt, useBack } from "../ui";
 
@@ -60,6 +60,7 @@ export function ReviewScreen(props: Common & { note?: string }) {
 /** Step 3: documents verified, pay the joining fee online (or recharge the wallet, which includes it). */
 export function FeeScreen({ fee, ...props }: Common & { fee: JoiningFee }) {
   const { t } = useI18n();
+  const walletOn = useWalletEnabled();
   const [paying, setPaying] = useState(false);
   const [opened, setOpened] = useState(false);
   const [error, setError] = useState("");
@@ -69,7 +70,7 @@ export function FeeScreen({ fee, ...props }: Common & { fee: JoiningFee }) {
     setPaying(true);
     setError("");
     try {
-      const { payment_url } = WALLET_ENABLED ? await api.rechargeWallet() : await api.joiningFeeLink();
+      const { payment_url } = walletOn ? await api.rechargeWallet() : await api.joiningFeeLink();
       await Linking.openURL(payment_url);
       setOpened(true);
     } catch (e) {
@@ -87,8 +88,8 @@ export function FeeScreen({ fee, ...props }: Common & { fee: JoiningFee }) {
           <Icon name="shield-checkmark" size={34} tint={color.ok} />
         </View>
         <H1 center>{t("docsVerified")}</H1>
-        <Muted center>{WALLET_ENABLED ? t("rechargeToJoin") : t("payToContinue")}</Muted>
-        {!WALLET_ENABLED && (
+        <Muted center>{walletOn ? t("rechargeToJoin") : t("payToContinue")}</Muted>
+        {!walletOn && (
           <>
             <Txt style={{ fontSize: 13, color: color.muted }}>{t("feeTitle")}</Txt>
             <Txt style={{ fontSize: 40, fontWeight: "700", color: color.wine }}>{rupees(fee.amount_paise)}</Txt>
@@ -99,7 +100,7 @@ export function FeeScreen({ fee, ...props }: Common & { fee: JoiningFee }) {
       <Notice tone="error" text={error} />
       {opened ? <Notice tone="info" text={t("paidCheck")} /> : null}
       {fee.online_available ? (
-        <Button title={WALLET_ENABLED ? t("rechargeWallet") : `${t("payOnline")} ${rupees(fee.amount_paise)}`}
+        <Button title={walletOn ? t("rechargeWallet") : `${t("payOnline")} ${rupees(fee.amount_paise)}`}
           icon="card-outline" busy={paying} onPress={() => void pay()} />
       ) : <Notice tone="warn" text={t("feeOffline")} />}
       <Muted center>{t("paySecure")}</Muted>

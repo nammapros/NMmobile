@@ -90,6 +90,7 @@ function Root() {
 
   useEffect(() => {
     setupNotifications().catch(() => undefined);
+    api.joinOptions().catch(() => undefined);  // learns whether the server has the wallet on
     let active = true;
     loadSession().then((signedIn) => {
       if (!active) return;

@@ -9,7 +9,7 @@ const TX_LABEL: Record<string, TextKey> = {
   RECHARGE: "txRecharge", JOINING_FEE: "txJoiningFee", LEAD: "txLead", REFUND: "txRefund", ADJUSTMENT: "txAdjustment",
 };
 
-/** Wallet balance, recharge and history. Only reachable while expo.extra.walletEnabled is true. */
+/** Wallet balance, recharge and history (every recharge, the joining fee and ₹ per accepted lead). Shown while the server has the wallet on. */
 export function Wallet({ onBack }: { onBack: () => void }) {
   const { t, lang } = useI18n();
   const [wallet, setWallet] = useState<WalletData | null>(null);
@@ -64,9 +64,17 @@ export function Wallet({ onBack }: { onBack: () => void }) {
             </View>
             <View style={{ flex: 1 }}>
               <Txt style={{ fontWeight: "600" }}>{TX_LABEL[tx.kind] ? t(TX_LABEL[tx.kind]) : tx.note || tx.kind}</Txt>
-              <Txt style={{ fontSize: 12, color: color.muted }}>{new Date(tx.created_at).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" })}</Txt>
+              {tx.job ? <Txt style={{ fontSize: 13 }} numberOfLines={1}>{tx.job.service} · #{tx.job.booking_reference}</Txt> : null}
+              <Txt style={{ fontSize: 12, color: color.muted }}>
+                {new Date(tx.created_at).toLocaleString(locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+              </Txt>
             </View>
-            <Txt style={{ fontWeight: "700", color: credit ? color.ok : color.err }}>{credit ? "+ " : "- "}{rupees(Math.abs(tx.amount_paise))}</Txt>
+            <View style={{ alignItems: "flex-end" }}>
+              <Txt style={{ fontWeight: "700", color: credit ? color.ok : color.err }}>{credit ? "+ " : "- "}{rupees(Math.abs(tx.amount_paise))}</Txt>
+              {tx.balance_after_paise !== undefined ? (
+                <Txt style={{ fontSize: 11, color: color.muted }}>{t("balanceAfter")} {rupees(tx.balance_after_paise)}</Txt>
+              ) : null}
+            </View>
           </Card>
         );
       })}

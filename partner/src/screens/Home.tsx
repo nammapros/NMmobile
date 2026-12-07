@@ -5,7 +5,7 @@ import { useDeleteAccount } from "../account";
 import { AgreementModal } from "../agreementView";
 import { askNotificationPermission, registerForPush, useJobAlerts } from "../alerts";
 import { api, ApiError, PRIVACY_URL, type EarningsReport, type Job, type Offer, type Profile, type Wallet } from "../api";
-import { SUPPORT_WHATSAPP, WALLET_ENABLED } from "../config";
+import { SUPPORT_WHATSAPP, useWalletEnabled } from "../config";
 import { useI18n, type TextKey } from "../i18n";
 import {
   Button, Card, Chip, color, H1, H2, Header, Icon, Muted, Notice, s, StatCard, TabBar, Txt, type IconName, type Tab,
@@ -117,11 +117,13 @@ export function Home({ profile, onOpenJob, onOpenWallet, onSignOut }: {
   const [listOpen, setListOpen] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
   const alerts = useJobAlerts(online);
+  const walletOn = useWalletEnabled();
 
   const loadJobs = useCallback(async () => {
     const r = await api.jobs().catch(() => null);
     setJobs(r ? r.jobs : []);
-    if (WALLET_ENABLED) setWallet(await api.wallet().catch(() => null));
+    // Asked every time: the wallet shows as soon as the server switches it on, and hides when it is off.
+    setWallet(await api.wallet().catch(() => null));
   }, []);
   useEffect(() => { const timer = setTimeout(() => void loadJobs(), 0); return () => clearTimeout(timer); }, [loadJobs]);
 
@@ -192,11 +194,11 @@ export function Home({ profile, onOpenJob, onOpenWallet, onSignOut }: {
         )}
         {tab === "jobs" && <JobsTab jobs={jobs} onRefresh={refresh} onOpenJob={onOpenJob} />}
         {tab === "earnings" && <EarningsTab />}
-        {tab === "profile" && <ProfileTab profile={profile} online={online} onSignOut={onSignOut} />}
+        {tab === "profile" && <ProfileTab profile={profile} online={online} wallet={walletOn ? wallet : null} onOpenWallet={onOpenWallet} onSignOut={onSignOut} />}
       </View>
       <TabBar tab={tab} onTab={setTab} badge={alerts.offers.length} />
 
-      <LeadModal offer={alerts.ringing} busy={busy} leadCharge={WALLET_ENABLED && wallet ? wallet.lead_charge_paise : 0}
+      <LeadModal offer={alerts.ringing} busy={busy} leadCharge={walletOn && wallet ? wallet.lead_charge_paise : 0}
         onAccept={(o) => void accept(o)} onDecline={(o) => void decline(o)} onClose={alerts.close} />
 
       {/* Open requests */}
@@ -229,6 +231,7 @@ function HomeTab({ profile, jobs, online, busy, wallet, message, requests, onRef
   onRefresh: () => void; onToggle: () => void; onRequests: () => void; onOpenJob: (id: string) => void; onAllJobs: () => void; onOpenWallet: () => void;
 }) {
   const { t } = useI18n();
+  const walletOn = useWalletEnabled();
   // Completed jobs stay listed until they are paid, so the partner can still collect at the visit.
   // Active jobs first (soonest at the top), then finished ones still waiting for payment.
   const upcoming = (jobs ?? []).filter((j) => !DONE.includes(j.status) || (j.status === "SERVICE_COMPLETED" && j.payment_status !== "PAID"))
@@ -261,7 +264,7 @@ function HomeTab({ profile, jobs, online, busy, wallet, message, requests, onRef
         <StatCard icon="checkmark-done-outline" value={completed} label={t("completedJobs")} />
       </View>
 
-      {WALLET_ENABLED && (
+      {walletOn && (
         <Pressable accessibilityRole="button" onPress={onOpenWallet}>
           <Card style={{ flexDirection: "row", alignItems: "center", backgroundColor: color.rose }}>
             <Icon name="wallet" size={30} />
@@ -388,7 +391,9 @@ function SettingRow({ icon, label, value, onPress, danger }: { icon: IconName; l
   );
 }
 
-function ProfileTab({ profile, online, onSignOut }: { profile: Profile; online: boolean; onSignOut: () => void }) {
+function ProfileTab({ profile, online, wallet, onOpenWallet, onSignOut }: {
+  profile: Profile; online: boolean; wallet: Wallet | null; onOpenWallet: () => void; onSignOut: () => void;
+}) {
   const { t, toggle } = useI18n();
   const [agreement, setAgreement] = useState(false);
   const { confirmDelete, busy, error } = useDeleteAccount(onSignOut);
@@ -430,6 +435,10 @@ function ProfileTab({ profile, online, onSignOut }: { profile: Profile; online: 
       </Card>
 
       <Card style={{ gap: 0, paddingVertical: 4 }}>
+        {wallet ? (<>
+          <SettingRow icon="wallet-outline" label={t("wallet")} value={rupees(wallet.balance_paise)} onPress={onOpenWallet} />
+          {divider}
+        </>) : null}
         <SettingRow icon="language-outline" label={t("languageLabel")} value={t("language")} onPress={toggle} />
         {divider}
         <SettingRow icon="document-text-outline" label={t("agreement")} onPress={() => setAgreement(true)} />

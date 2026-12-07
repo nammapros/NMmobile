@@ -1,6 +1,7 @@
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import { setWalletEnabled } from "./config";
 import { firebasePhone } from "./firebasePhone";
 
 /** Backend: the NammaPros Django API. Set EXPO_PUBLIC_API_BASE_URL to point a dev build at a local server. */
@@ -50,7 +51,10 @@ export type CollectInfo = {
   service_due_paise: number; extra_work_due_paise: number; total_due_paise: number; payment_status: string;
   can_collect: boolean; upi_uri: string; upi_payee: string;
 };
-export type JoinOptions = { skills: string[]; zones: { id: string; name: string; city: string; postal_code: string }[] };
+export type JoinOptions = {
+  skills: string[]; zones: { id: string; name: string; city: string; postal_code: string }[];
+  wallet?: { enabled: boolean; recharge_paise: number; lead_charge_paise: number; joining_fee_paise: number };
+};
 export type JoiningFee = {
   amount_paise: number; status: string; paid_at: string | null; settled: boolean; online_available: boolean;
   valid_until: string | null; membership_active: boolean; renewal_due: boolean; leads_this_year: number; leads_per_year: number | null;
@@ -65,6 +69,8 @@ export type Tokens = { access: string; refresh: string };
 export type WalletTx = {
   id: string; kind: "RECHARGE" | "JOINING_FEE" | "LEAD" | "REFUND" | "ADJUSTMENT" | string;
   amount_paise: number; balance_after_paise?: number; created_at: string; note?: string;
+  /** The job a lead charge (or its refund) was for. */
+  job?: { id: string; booking_reference: string; service: string } | null;
 };
 export type Wallet = {
   balance_paise: number; lead_charge_paise: number; low_balance_paise: number; recharge_paise?: number; transactions: WalletTx[];
@@ -264,7 +270,11 @@ export const api = {
       await api.otpVerify(phone_e164, proof.challenge_id, proof.code);
     }
   },
-  joinOptions: () => request<JoinOptions>("/technicians/join-options/"),
+  joinOptions: async () => {
+    const options = await request<JoinOptions>("/technicians/join-options/");
+    if (options.wallet) setWalletEnabled(options.wallet.enabled);
+    return options;
+  },
   joinOtp: (phone: string) => request<{ challenge_id: string; development_code?: string }>("/technicians/join-otp/", "POST", { phone }),
   joinRequest: async (fields: Record<string, string>, files: Record<string, PickedFile | null>) => {
     const result = await request<Tokens & { status: string; joining_fee: JoiningFee }>("/technicians/join-requests/", "POST", await form(fields, files));
@@ -290,7 +300,16 @@ export const api = {
     request<EarningsReport>(`/technicians/earnings/report/?${new URLSearchParams(params).toString()}`),
 
   // Wallet (planned, see Wallet type)
-  wallet: () => request<Wallet>("/technicians/wallet/"),
+  wallet: async () => {
+    try {
+      const w = await request<Wallet>("/technicians/wallet/");
+      setWalletEnabled(true);
+      return w;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) setWalletEnabled(false);
+      throw e;
+    }
+  },
   rechargeWallet: () => request<{ id: string; amount_paise: number; payment_url: string }>("/technicians/wallet/recharge/", "POST", {}),
 
   // Signed in
