@@ -46,7 +46,7 @@ export type Job = {
   quotations?: Quotation[];
 };
 /** Job steps the server accepts at /technicians/jobs/<id>/<action>/. */
-export type JobAction = "en-route" | "arrived" | "start-inspection" | "start-work";
+export type JobAction = "start" | "start-work";
 export type CollectInfo = {
   service_due_paise: number; extra_work_due_paise: number; total_due_paise: number; payment_status: string;
   can_collect: boolean; upi_uri: string; upi_payee: string;

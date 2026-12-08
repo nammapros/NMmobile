@@ -4,14 +4,11 @@ import { api, type CollectInfo, type Job, type JobAction } from "../api";
 import { useI18n } from "../i18n";
 import { pickImage, withRetry } from "../photos";
 import { PickSheet } from "../pickSheet";
-import { Button, Card, color, Field, H1, H2, Header, Label, LangToggle, Muted, Notice, Screen, Txt as Text, UploadTile, useBack } from "../ui";
+import { Button, Card, color, Field, H1, H2, Header, Icon, Label, LangToggle, Muted, Notice, Screen, Txt as Text, UploadTile, useBack } from "../ui";
 import { statusLabel, when } from "./Home";
 
 const rupees = (paise: number) =>
   `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
-/** "450" or "450.50" → paise; anything else → NaN. */
-const toPaise = (text: string) => (/^\d+(\.\d{1,2})?$/.test(text.trim()) ? Math.round(parseFloat(text) * 100) : NaN);
-const QUOTE_VALID_DAYS = 3;
 const APPROVAL_POLL_MS = 15000;
 
 function confirm(title: string, body: string, ok: string, cancel: string, onOk: () => void) {
@@ -23,10 +20,9 @@ function confirm(title: string, body: string, ok: string, cancel: string, onOk: 
 }
 
 /**
- * One job, from accepting to getting paid. The server's steps (domains/technicians/services.py TRANSITIONS):
- * ASSIGNED → EN_ROUTE → ARRIVED → INSPECTING → (quotation) AWAITING_QUOTATION_APPROVAL → IN_PROGRESS → SERVICE_COMPLETED.
- * Fixed-price jobs can start straight from INSPECTING. Starting work needs the customer's start OTP.
- * Payment due at the visit can be collected while the work is in progress or after it is done.
+ * One job: Took the job → Start job (the customer's start code) → Job completed, then collect payment.
+ * "start" (POST /technicians/jobs/<id>/start/) goes straight from an accepted job to work in progress: no inspection
+ * form and no quotation. Jobs already waiting on a quotation from the older flow still show it until they move on.
  */
 export function JobDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const { t, lang } = useI18n();
@@ -117,15 +113,17 @@ export function JobDetail({ id, onBack }: { id: string; onBack: () => void }) {
           <Notice tone="error" text={error} />
           <Notice text={message} />
 
-          {job.status === "ASSIGNED" && <Button title={t("actEnRoute")} busy={busy} onPress={() => void step("en-route")} />}
-          {job.status === "EN_ROUTE" && <Button title={t("actArrived")} busy={busy} onPress={() => void step("arrived")} />}
-          {job.status === "ARRIVED" && <Button title={t("actStartInspection")} busy={busy} onPress={() => void step("start-inspection")} />}
-          {job.status === "INSPECTING" && <Inspecting job={job} busy={busy} run={run} onStart={(otp) => void step("start-work", otp)} />}
+          <JobSteps status={job.status} />
+          {BEFORE_START.includes(job.status) && <StartJob busy={busy} onStart={(otp) => void step("start", otp)} />}
           {job.status === "AWAITING_QUOTATION_APPROVAL" && (
             <Awaiting job={job} busy={busy} onRefresh={() => void run(async () => undefined)} onStart={(otp) => void step("start-work", otp)} />
           )}
-          {PHOTO_STATUSES.includes(job.status) && <JobPhotos jobId={id} />}
-          {job.status === "IN_PROGRESS" && <Complete busy={busy} onSubmit={(body) => void run(() => api.complete(id, body), t("jobDone"))} />}
+          {job.status === "IN_PROGRESS" && <JobPhotos jobId={id} />}
+          {job.status === "IN_PROGRESS" && (
+            <Button title={t("jobCompletedBtn")} icon="checkmark-done" kind="ok" busy={busy} onPress={() =>
+              confirm(t("jobCompletedBtn"), t("confirmComplete"), t("jobCompletedBtn"), t("cancel"),
+                () => void run(() => api.complete(id, { checklist: ["Job completed"], work_notes: "Job completed" })))} />
+          )}
           {job.status === "SERVICE_COMPLETED" && <Notice text={t("jobDone")} />}
           {collect && (job.status === "IN_PROGRESS" || job.status === "SERVICE_COMPLETED") && (
             <Collect info={collect} busy={busy}
@@ -135,97 +133,6 @@ export function JobDetail({ id, onBack }: { id: string; onBack: () => void }) {
         </>
       )}
     </Screen>
-  );
-}
-
-type Run = (fn: () => Promise<unknown>, done?: string) => Promise<void>;
-
-/** Inspection form, then either a quotation or (fixed price) the start OTP. */
-function Inspecting({ job, busy, run, onStart }: { job: Job; busy: boolean; run: Run; onStart: (otp: string) => void }) {
-  const { t } = useI18n();
-  const [reported, setReported] = useState(job.problem_description ?? "");
-  const [diagnosis, setDiagnosis] = useState("");
-  const [work, setWork] = useState("");
-  const [parts, setParts] = useState("");
-  const [extraQuote, setExtraQuote] = useState(false);
-  const [error, setError] = useState("");
-  const fixed = job.pricing_model === "FIXED_PRICE";
-  const lastQuote = job.quotations?.[job.quotations.length - 1];
-
-  if (!job.inspection) {
-    return (
-      <Card>
-        <H2>{t("inspection")}</H2>
-        <Field label={t("reportedIssue")} value={reported} onChangeText={setReported} multiline />
-        <Field label={t("diagnosis")} value={diagnosis} onChangeText={setDiagnosis} multiline />
-        <Field label={t("workRecommended")} value={work} onChangeText={setWork} multiline />
-        <Field label={t("partsRequired")} value={parts} onChangeText={setParts} multiline />
-        <Notice tone="error" text={error} />
-        <Button title={t("submitInspection")} busy={busy} onPress={() => {
-          if (!reported.trim() || !diagnosis.trim() || !work.trim()) { setError(t("fillAll")); return; }
-          setError("");
-          void run(() => api.inspect(job.id, {
-            reported_issue: reported.trim(), diagnosis: diagnosis.trim(), work_recommended: work.trim(), parts_required: parts.trim(),
-          }));
-        }} />
-      </Card>
-    );
-  }
-
-  return (
-    <>
-      {lastQuote?.status === "REJECTED" && <Notice tone="warn" text={t("quoteRejected")} />}
-      {fixed && (
-        <Card>
-          <Muted>{t("fixedPriceStart")}</Muted>
-          <StartWork busy={busy} onStart={onStart} />
-          {!extraQuote && <Button title={t("addExtraQuote")} kind="ghost" onPress={() => setExtraQuote(true)} />}
-        </Card>
-      )}
-      {(!fixed || extraQuote) && <QuoteForm job={job} busy={busy} run={run} />}
-    </>
-  );
-}
-
-type Line = { description: string; qty: string; price: string };
-
-function QuoteForm({ job, busy, run }: { job: Job; busy: boolean; run: Run }) {
-  const { t } = useI18n();
-  const [labour, setLabour] = useState("");
-  const [lines, setLines] = useState<Line[]>([]);
-  const [error, setError] = useState("");
-
-  const labourPaise = labour.trim() ? toPaise(labour) : 0;
-  const items = lines.map((l) => ({ description: l.description.trim(), quantity: parseInt(l.qty, 10), unit_paise: toPaise(l.price) }));
-  const valid = !Number.isNaN(labourPaise)
-    && items.every((i) => i.description && i.quantity >= 1 && i.quantity <= 100 && !Number.isNaN(i.unit_paise));
-  const total = valid ? labourPaise + items.reduce((sum, i) => sum + i.quantity * i.unit_paise, 0) : 0;
-  const setLine = (n: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, i) => (i === n ? { ...l, ...patch } : l)));
-
-  return (
-    <Card>
-      <H2>{t("quotation")}</H2>
-      <Field label={t("labour")} value={labour} onChangeText={setLabour} keyboardType="decimal-pad" />
-      {lines.map((l, n) => (
-        <View key={n} style={{ gap: 6, borderTopWidth: 1, borderColor: color.line, paddingTop: 8 }}>
-          <Field label={t("itemName")} value={l.description} onChangeText={(v) => setLine(n, { description: v })} />
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <View style={{ flex: 1 }}><Field label={t("qty")} value={l.qty} onChangeText={(v) => setLine(n, { qty: v.replace(/\D/g, "").slice(0, 3) })} keyboardType="number-pad" /></View>
-            <View style={{ flex: 2 }}><Field label={t("unitPrice")} value={l.price} onChangeText={(v) => setLine(n, { price: v })} keyboardType="decimal-pad" /></View>
-          </View>
-          <Button title={t("remove")} kind="ghost" onPress={() => setLines((ls) => ls.filter((_, i) => i !== n))} />
-        </View>
-      ))}
-      <Button title={`+ ${t("addItem")}`} kind="secondary" onPress={() => setLines((ls) => [...ls, { description: "", qty: "1", price: "" }])} />
-      <Text style={{ fontSize: 20, fontWeight: "900", color: color.wine }}>{t("total")}: {rupees(total)}</Text>
-      <Notice tone="error" text={error} />
-      <Button title={t("sendQuote")} busy={busy} onPress={() => {
-        if (!valid || total <= 0) { setError(t("fillAll")); return; }
-        setError("");
-        const validUntil = new Date(Date.now() + QUOTE_VALID_DAYS * 24 * 3600 * 1000).toISOString();
-        void run(() => api.quote(job.id, { labour_paise: labourPaise, items, valid_until: validUntil }));
-      }} />
-    </Card>
   );
 }
 
@@ -258,37 +165,57 @@ function Awaiting({ job, busy, onRefresh, onStart }: { job: Job; busy: boolean; 
   );
 }
 
+/** Before the work starts the partner only enters the customer's start code (shown in the customer's app). */
+const BEFORE_START = ["ASSIGNED", "EN_ROUTE", "ARRIVED", "INSPECTING"];
+
+function StartJob({ busy, onStart }: { busy: boolean; onStart: (otp: string) => void }) {
+  const { t } = useI18n();
+  return (
+    <Card>
+      <H2>{t("startJob")}</H2>
+      <Muted>{t("startJobHint")}</Muted>
+      <StartWork busy={busy} onStart={onStart} />
+    </Card>
+  );
+}
+
 function StartWork({ busy, onStart }: { busy: boolean; onStart: (otp: string) => void }) {
   const { t } = useI18n();
   const [otp, setOtp] = useState("");
   return (
     <>
-      <Field label={t("startOtp")} value={otp} onChangeText={(v) => setOtp(v.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" maxLength={6} />
-      <Button title={t("startWork")} kind="ok" busy={busy} disabled={otp.length < 4} onPress={() => onStart(otp)} />
+      <Field label={t("startOtp")} icon="keypad-outline" value={otp} onChangeText={(v) => setOtp(v.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" maxLength={6} />
+      <Button title={t("startJob")} icon="play" kind="ok" busy={busy} disabled={otp.length < 4} onPress={() => onStart(otp)} />
     </>
   );
 }
 
-function Complete({ busy, onSubmit }: { busy: boolean; onSubmit: (body: { checklist: string[]; parts_used: string; work_notes: string }) => void }) {
+/** Took the job → Started → Completed. */
+function JobSteps({ status }: { status: string }) {
   const { t } = useI18n();
-  const [checklist, setChecklist] = useState("");
-  const [parts, setParts] = useState("");
-  const [notes, setNotes] = useState("");
-  const [error, setError] = useState("");
+  if (status === "CANCELLED") return null;
+  // Accepting is already done here, so the current step is Start (2), then Complete (3); 4 = all done.
+  const step = status === "SERVICE_COMPLETED" ? 4 : status === "IN_PROGRESS" ? 3 : 2;
+  const names = [t("stepTook"), t("stepStarted"), t("stepCompleted")];
   return (
-    <Card>
-      <H2>{t("completion")}</H2>
-      <Field label={t("checklist")} value={checklist} onChangeText={setChecklist} multiline />
-      <Field label={t("partsUsed")} value={parts} onChangeText={setParts} multiline />
-      <Field label={t("workNotes")} value={notes} onChangeText={setNotes} multiline />
-      <Notice tone="error" text={error} />
-      <Button title={t("markComplete")} kind="ok" busy={busy} onPress={() => {
-        const items = checklist.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 30).map((l) => l.slice(0, 160));
-        if (!items.length || !notes.trim()) { setError(t("fillAll")); return; }
-        setError("");
-        onSubmit({ checklist: items, parts_used: parts.trim(), work_notes: notes.trim() });
-      }} />
-    </Card>
+    <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 4 }}>
+      {names.map((n, i) => {
+        const done = i + 1 < step;
+        const now = i + 1 === step;
+        return (
+          <React.Fragment key={n}>
+            {i > 0 && <View style={{ flex: 1, height: 2, backgroundColor: i + 1 <= step ? color.wine : color.line, marginBottom: 18 }} />}
+            <View style={{ alignItems: "center", gap: 4, width: 76 }}>
+              <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center",
+                backgroundColor: done ? color.ok : now ? color.wine : color.white, borderWidth: 1.5, borderColor: done ? color.ok : now ? color.wine : color.line }}>
+                {done ? <Icon name="checkmark" size={16} tint={color.white} /> : <Text style={{ fontSize: 12, fontWeight: "600", color: now ? color.white : color.muted }}>{i + 1}</Text>}
+              </View>
+              <Text style={{ fontSize: 11, textAlign: "center", color: done || now ? color.ink : color.muted }}>{n}</Text>
+            </View>
+          </React.Fragment>
+        );
+      })}
+    </View>
   );
 }
 

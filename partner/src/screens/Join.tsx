@@ -29,6 +29,8 @@ const SECTIONS: { title: TextKey; hint?: TextKey; required: boolean; slots: Slot
   { title: "bankPassbook", hint: "frontPage", required: false, slots: [{ key: "bank_passbook", label: "bankPassbook", icon: "book-outline" }] },
 ];
 const UPLOADS = (Object.keys(DOC_KIND) as DocKey[]);
+/** Partners need at least this many years of experience to apply. */
+const MIN_EXPERIENCE = 3;
 
 /** Tiles two to a row, like the reference: a single tile keeps half the width. */
 export function TileRow({ slots, docs, onTap }: { slots: Slot[]; docs: Docs; onTap: (slot: Slot) => void }) {
@@ -89,7 +91,8 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
 
   const validEmail = !email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const detailsDone = Boolean(name.trim() && phone.replace(/\D/g, "").length >= 10 && challenge && code.length >= 4 && validEmail);
-  const locationDone = Boolean(skills.length && city && (cityZones.length === 0 || zones.length));
+  const yearsOk = Number(years) >= MIN_EXPERIENCE;
+  const locationDone = Boolean(skills.length && city && (cityZones.length === 0 || zones.length) && yearsOk);
   const docsDone = SECTIONS.every((sec) => !sec.required || sec.slots.every((slot) => docs[slot.key]));
   const labels = [t("stepAboutYou"), t("stepWork"), t("stepDocuments"), t("stepAgreement")];
 
@@ -126,7 +129,7 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
   const submit = () => run(async () => {
     if (!joined.current) {
       await api.joinRequest({
-        name: name.trim(), phone: normalise(phone), city, experience_years: years || "0", skills: skills.join(","),
+        name: name.trim(), phone: normalise(phone), city, experience_years: years, skills: skills.join(","),
         zone_ids: zones.join(","), consent: "true", terms_accepted: "true",
         ...(proof ? await freshProof(normalise(phone), proof) : {}),
         ...(altPhone.trim() ? { alt_phone: normalise(altPhone) } : {}),
@@ -241,7 +244,8 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
             </View>
           </>
         )}
-        <Field label={t("experience")} icon="ribbon-outline" value={years} onChangeText={(v) => setYears(v.replace(/\D/g, "").slice(0, 2))} keyboardType="number-pad" />
+        <Field label={t("experienceMin")} icon="ribbon-outline" value={years} onChangeText={(v) => setYears(v.replace(/\D/g, "").slice(0, 2))} keyboardType="number-pad" />
+        {years !== "" && !yearsOk ? <Notice tone="error" text={t("experienceTooLow")} /> : null}
         <Notice tone="info" text={t("updateLater")} />
       </Screen>
     );

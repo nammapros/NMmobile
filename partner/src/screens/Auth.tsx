@@ -34,10 +34,7 @@ export function Welcome({ onLogin, onJoin, expired }: { onLogin: () => void; onJ
           <Txt style={{ color: "#f8d7df", fontSize: 14 }}>{t("moreWork")}</Txt>
           <Button title={t("getStarted")} kind="light" iconRight="arrow-forward" onPress={onJoin} style={{ alignSelf: "stretch", marginTop: 14 }} />
           <Pressable accessibilityRole="button" onPress={onLogin} style={{ paddingVertical: 12 }}>
-            <Txt style={{ color: color.white, fontWeight: "600", textDecorationLine: "underline" }}>{t("alreadyPartner")}</Txt>
-          </Pressable>
-          <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(PRIVACY_URL)}>
-            <Txt style={{ color: "#f8d7df", fontSize: 12 }}>{t("privacy")}</Txt>
+            <Txt style={{ color: color.white, fontWeight: "600" }}>{t("alreadyPartner")}</Txt>
           </Pressable>
           <View style={{ height: 40 }} />
           <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 60 }}>
