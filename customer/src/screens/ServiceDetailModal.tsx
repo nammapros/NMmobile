@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -13,8 +14,8 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../api";
+import { BrandAssets } from "../assets";
 import { formatInr } from "../components/ServiceCard";
-import { ServiceImage } from "../components/ServiceImage";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
@@ -221,11 +222,13 @@ export function ServiceDetailModal() {
           <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
             {/* Top Hero Photo Container */}
             <View style={styles.heroImageContainer}>
-              <ServiceImage
-                service={currentService}
-                variant="popup"
+              {/* Same bundled banner for every service; backend popup banners are not used in the app. */}
+              <Image
+                source={BrandAssets.servicePopup}
                 style={styles.heroImage}
-                resizeMode="contain"
+                resizeMode="cover"
+                fadeDuration={0}
+                accessibilityLabel="Our trusted service partners: affordable pricing, same-day service, expert professionals"
               />
 
               {loadingLive && (
@@ -638,8 +641,8 @@ const styles = StyleSheet.create({
   },
   heroImageContainer: {
     width: "100%",
-    aspectRatio: 16 / 7,
-    backgroundColor: "#F3EFEC",
+    aspectRatio: 2, // banner artwork is 1200 x 600
+    backgroundColor: colors.white,
     position: "relative",
     overflow: "hidden",
   },

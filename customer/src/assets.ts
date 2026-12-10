@@ -8,6 +8,8 @@ export const BrandAssets = {
   technicianCutout: require("../assets/images/brand/hero-technician-cutout.png"),
   appBanner: require("../assets/images/brand/app-download-banner.webp"),
   trustedExperts: require("../assets/images/brand/home-trusted-experts.webp"),
+  /** Top banner of every service popup. */
+  servicePopup: require("../assets/images/brand/service-popup-banner.webp"),
 };
 
 export const HomeIconAssets: Record<string, ImageSourcePropType> = {
@@ -213,15 +215,12 @@ export function getServiceImage(
     banner_image?: string | null;
     image_url?: string | null;
     popup_cover_image?: string | null;
-    popup_content_image?: string | null;
-  },
-  variant: "list" | "popup" = "list"
+  }
 ): ImageSourcePropType {
   if (!service) return ServiceBannerAssets.ac;
 
-  const backendImage = variant === "popup"
-    ? service.popup_cover_image || service.banner_image || service.cover_image || service.main_image || service.popup_content_image || service.list_image || service.landing_thumbnail || service.image_url
-    : service.list_image || service.landing_thumbnail || service.main_image || service.cover_image || service.banner_image || service.popup_cover_image || service.image_url;
+  const backendImage =
+    service.list_image || service.landing_thumbnail || service.main_image || service.cover_image || service.banner_image || service.popup_cover_image || service.image_url;
 
   const rawKey =
     service.id ||
@@ -231,7 +230,7 @@ export function getServiceImage(
     service.main_image ||
     service.name ||
     "default";
-  const cacheKey = `${variant}:${rawKey}:${backendImage || ""}`;
+  const cacheKey = `${rawKey}:${backendImage || ""}`;
 
   const cached = imageSourceCache.get(cacheKey);
   if (cached) return cached;
@@ -288,11 +287,7 @@ export function getServiceImage(
 }
 
 export function getServiceListImage(service?: any): ImageSourcePropType {
-  return getServiceImage(service, "list");
-}
-
-export function getServicePopupImage(service?: any): ImageSourcePropType {
-  return getServiceImage(service, "popup");
+  return getServiceImage(service);
 }
 
 export function getBundledServiceImage(service?: any): ImageSourcePropType {
@@ -300,5 +295,5 @@ export function getBundledServiceImage(service?: any): ImageSourcePropType {
     slug: service?.slug,
     name: service?.name,
     category: service?.category,
-  }, "list");
+  });
 }
