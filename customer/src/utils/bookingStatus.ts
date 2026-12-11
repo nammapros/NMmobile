@@ -51,3 +51,16 @@ export function bookingProgressIndex(status: string): number {
       return -1;
   }
 }
+
+const REFUND_LABELS: Record<string, string> = {
+  REQUESTED: "requested, awaiting approval",
+  APPROVED: "approved",
+  PROCESSING: "sent to your bank",
+  SUCCEEDED: "completed",
+  FAILED: "needs attention, please contact support",
+  REJECTED: "not approved, please contact support",
+};
+
+export function refundStatusLabel(status: string): string {
+  return REFUND_LABELS[status] ?? status.replace(/_/g, " ").toLowerCase();
+}

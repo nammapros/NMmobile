@@ -33,7 +33,7 @@ const FAQS = [
   },
   {
     q: "Can I reschedule or cancel my booking?",
-    a: "You can cancel eligible bookings from My Bookings before the service cut-off shown on the booking. For anything else, contact support.",
+    a: "Yes. Cancel from My Bookings at least 8 hours before your slot for free, and any advance is refunded in full. Later cancellations are charged only what was shown when you booked. You can reschedule once for free up to 8 hours before; contact support to change the time.",
   },
 ];
 

@@ -23,10 +23,12 @@ import { RazorpayCheckout, type RazorpayOrder, type RazorpaySuccess } from "../c
 import { formatInr } from "../components/ServiceCard";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { LEGAL } from "../config";
+import { checkoutSummary } from "../policy";
 import { MAX_ITEM_QUANTITY, useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
 import type { Address, Booking, Hold, Quote, Slot } from "../types";
 import { displayIndianPhoneNumber } from "../utils/phone";
+import { CancellationPolicyModal } from "./CancellationPolicyModal";
 import {
   formatSlotDayLong,
   formatSlotTime,
@@ -93,6 +95,7 @@ export function CartModal() {
 
   // Policy pages open inside the app
   const [webPage, setWebPage] = useState<InAppPage | null>(null);
+  const [showPolicy, setShowPolicy] = useState(false);
 
   // Slot picker: the time is chosen first, then held when the customer taps Continue.
   const [pickedSlot, setPickedSlot] = useState<Slot | null>(null);
@@ -607,13 +610,19 @@ export function CartModal() {
                     )}
 
                     <View style={styles.cancellationSection}>
-                      <Text style={styles.cancellationHeading}>Cancellation policy</Text>
-                      <Text style={styles.cancellationBody}>
-                        Cancellation and rescheduling terms depend on the service and are shown on your booking.
-                      </Text>
-                      <Pressable
-                        onPress={() => setWebPage({ title: "Cancellation Policy", url: LEGAL.cancellationPolicyUrl })}
-                      >
+                      <Text style={styles.cancellationHeading}>Cancellation &amp; refund policy</Text>
+                      {quote?.cancellation_terms ? (
+                        checkoutSummary(quote.cancellation_terms).map((line) => (
+                          <Text key={line} style={styles.cancellationBody}>
+                            • {line}
+                          </Text>
+                        ))
+                      ) : (
+                        <Text style={styles.cancellationBody}>
+                          Choose a slot to see the cancellation terms for this booking before you pay.
+                        </Text>
+                      )}
+                      <Pressable onPress={() => setShowPolicy(true)} accessibilityRole="button">
                         <Text style={styles.readPolicyLink}>Read full policy</Text>
                       </Pressable>
                     </View>
@@ -687,9 +696,9 @@ export function CartModal() {
                       </Text> and{" "}
                       <Text
                         style={extra.link}
-                        onPress={() => setWebPage({ title: "Cancellation Policy", url: LEGAL.cancellationPolicyUrl })}
+                        onPress={() => setShowPolicy(true)}
                       >
-                        Cancellation Policy
+                        Cancellation &amp; Refund Policy
                       </Text>
                       .
                     </Text>
@@ -1001,6 +1010,11 @@ export function CartModal() {
         onSaved={handleAddressSaved}
       />
       <InAppPageModal page={webPage} onClose={() => setWebPage(null)} />
+      <CancellationPolicyModal
+        visible={showPolicy}
+        onClose={() => setShowPolicy(false)}
+        terms={quote?.cancellation_terms}
+      />
 
       <RazorpayCheckout
         visible={Boolean(paymentOrder)}

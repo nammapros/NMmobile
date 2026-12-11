@@ -24,6 +24,7 @@ import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import type { Address } from "../types";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
+import { CancellationPolicyModal } from "./CancellationPolicyModal";
 
 export function AccountScreen() {
   const {
@@ -49,6 +50,7 @@ export function AccountScreen() {
 
   // In-app web page (privacy policy, terms, …)
   const [webPage, setWebPage] = useState<InAppPage | null>(null);
+  const [showPolicy, setShowPolicy] = useState(false);
 
   // Saved address being edited (null + open = adding a new one)
   const [addressFormOpen, setAddressFormOpen] = useState(false);
@@ -344,7 +346,7 @@ export function AccountScreen() {
 
           {/* Cancellation & Refund */}
           <Pressable
-            onPress={() => setWebPage({ title: "Cancellation & Refund Policy", url: LEGAL.cancellationPolicyUrl })}
+            onPress={() => setShowPolicy(true)}
             style={styles.menuItem}
             accessibilityRole="button"
             accessibilityLabel="Cancellation and Refund Policy"
@@ -620,6 +622,7 @@ export function AccountScreen() {
       )}
 
       <InAppPageModal page={webPage} onClose={() => setWebPage(null)} />
+      <CancellationPolicyModal visible={showPolicy} onClose={() => setShowPolicy(false)} />
     </SwipeBackContainer>
   );
 }

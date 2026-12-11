@@ -76,6 +76,15 @@ describe("no fake fallbacks", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(400, { detail: "Too late to cancel." }));
     await expect(mod.api.cancelBooking("b1", 3)).rejects.toMatchObject({ message: "Too late to cancel." });
   });
+
+  it("sends the cancellation charge the customer accepted", async () => {
+    await signIn();
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { status: "CANCELLED", version: 4 }));
+    await mod.api.cancelBooking("b1", 3, 0);
+    const [url, init] = fetchMock.mock.calls[fetchMock.mock.calls.length - 1];
+    expect(String(url)).toContain("/bookings/b1/cancel/");
+    expect(JSON.parse(init.body)).toEqual({ expected_version: 3, accepted_fee_paise: 0 });
+  });
 });
 
 describe("CSRF", () => {

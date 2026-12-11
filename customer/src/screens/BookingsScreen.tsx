@@ -29,8 +29,10 @@ import {
   bookingStatusLabel,
   isClosedBooking,
   PROGRESS_STEPS,
+  refundStatusLabel,
 } from "../utils/bookingStatus";
 import { formatSlotDayLong, formatSlotTime } from "../utils/checkout";
+import { CancellationPolicyModal } from "./CancellationPolicyModal";
 
 function slotSummary(b: Booking): string {
   if (!b.slot?.start_at) return "";
@@ -59,6 +61,7 @@ export function BookingsScreen() {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [showPolicy, setShowPolicy] = useState(false);
   const [paying, setPaying] = useState(false);
   const [paymentOrder, setPaymentOrder] = useState<RazorpayOrder | null>(null);
 
@@ -105,30 +108,49 @@ export function BookingsScreen() {
     Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call professional", phone));
   };
 
-  const handleCancel = (booking: Booking) => {
-    Alert.alert("Cancel booking?", `Booking ${booking.reference} will be cancelled.`, [
-      { text: "Keep booking", style: "cancel" },
-      {
-        text: "Cancel booking",
-        style: "destructive",
-        onPress: async () => {
-          setCancelling(true);
-          try {
-            await api.cancelBooking(booking.id, booking.version ?? 1);
-            const latest = await api.booking(booking.id);
-            setActiveTrackingBooking(latest);
-            notifyBookingsChanged();
-          } catch (err) {
-            Alert.alert(
-              "Could not cancel",
-              err instanceof Error && err.message ? err.message : "Please try again or contact support."
-            );
-          } finally {
-            setCancelling(false);
-          }
-        },
-      },
-    ]);
+  // Re-read the booking first: the charge depends on how close the slot is.
+  const handleCancel = async (booking: Booking) => {
+    setCancelling(true);
+    let current = booking;
+    try {
+      current = await api.booking(booking.id);
+      setActiveTrackingBooking(current);
+    } catch {
+      setCancelling(false);
+      Alert.alert("Could not check the cancellation terms", "Please check your connection and try again.");
+      return;
+    }
+    setCancelling(false);
+    const terms = current.cancellation;
+    if (!current.can_cancel) {
+      Alert.alert("Can't cancel in the app", terms?.message ?? "Please contact support.");
+      return;
+    }
+    const fee = terms?.fee_paise ?? 0;
+    Alert.alert(
+      "Cancel booking?",
+      [`Booking ${current.reference} will be cancelled.`, terms?.message].filter(Boolean).join("\n\n"),
+      [
+        { text: "Keep booking", style: "cancel" },
+        { text: "Cancel booking", style: "destructive", onPress: () => confirmCancel(current, fee) },
+      ]
+    );
+  };
+
+  const confirmCancel = async (booking: Booking, acceptedFeePaise: number) => {
+    setCancelling(true);
+    try {
+      await api.cancelBooking(booking.id, booking.version ?? 1, acceptedFeePaise);
+      await reloadDetail(booking.id);
+      notifyBookingsChanged();
+    } catch (err) {
+      Alert.alert(
+        "Could not cancel",
+        err instanceof Error && err.message ? err.message : "Please try again or contact support."
+      );
+    } finally {
+      setCancelling(false);
+    }
   };
 
   const reloadDetail = async (bookingId: string) => {
@@ -481,6 +503,30 @@ export function BookingsScreen() {
 
                   <View style={styles.detailDivider} />
 
+                  <View style={extra.policyBox}>
+                    <Text style={styles.detailMetaLabel}>Cancellation &amp; refunds</Text>
+                    {Boolean(detail.can_cancel && detail.cancellation) && (
+                      <Text style={extra.policyText}>{detail.cancellation?.message}</Text>
+                    )}
+                    {!isClosedBooking(detail.status) && Boolean(detail.reschedule) && (
+                      <Text style={extra.policyText}>
+                        Reschedule: {detail.reschedule?.message}
+                        {detail.reschedule?.allowed ? " Contact support to change the time." : ""}
+                      </Text>
+                    )}
+                    {(detail.refunds ?? []).map((refund, idx) => (
+                      <Text key={idx} style={extra.policyText}>
+                        Refund of {formatInr(refund.amount_paise)}: {refundStatusLabel(refund.status)}
+                        {refund.provider_refund_id ? ` (ref ${refund.provider_refund_id})` : ""}
+                      </Text>
+                    ))}
+                    <Pressable onPress={() => setShowPolicy(true)} accessibilityRole="button">
+                      <Text style={extra.policyLink}>Read full policy</Text>
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.detailDivider} />
+
                   <Pressable onPress={() => setIsHelpModalOpen(true)} style={styles.needHelpBtn}>
                     <Ionicons name="help-circle-outline" size={18} color={colors.primary} />
                     <Text style={styles.needHelpBtnText}>Need Help? Contact Support</Text>
@@ -512,6 +558,11 @@ export function BookingsScreen() {
               </ScrollView>
             </SwipeBackContainer>
           </SafeAreaView>
+          <CancellationPolicyModal
+            visible={showPolicy}
+            onClose={() => setShowPolicy(false)}
+            terms={detail.cancellation_terms}
+          />
           <RazorpayCheckout
             visible={Boolean(paymentOrder)}
             order={paymentOrder}
@@ -530,6 +581,9 @@ export function BookingsScreen() {
 }
 
 const extra = StyleSheet.create({
+  policyBox: { gap: 6 },
+  policyText: { fontSize: 13, lineHeight: 19, color: colors.body },
+  policyLink: { fontSize: 13, fontWeight: "700", color: colors.primary, textDecorationLine: "underline" },
   reference: { fontSize: 13, color: colors.muted, fontWeight: "600" },
   cancelBtn: {
     marginTop: spacing.md,

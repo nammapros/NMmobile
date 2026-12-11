@@ -8,6 +8,7 @@ import type {
   ResolvedLocation,
   ServiceReviewPage,
   Booking,
+  CancellationTerms,
   CatalogResponse,
   CustomerProfile,
   Hold,
@@ -531,10 +532,22 @@ export const api = {
     return request<Booking>(`/bookings/${encodeURIComponent(id)}/`);
   },
 
-  cancelBooking: async (id: string, expected_version = 1): Promise<{ status: string; version: number }> => {
+  /** `acceptedFeePaise` is the charge shown to the customer; the server refuses to apply a higher one. */
+  cancelBooking: async (
+    id: string,
+    expected_version = 1,
+    acceptedFeePaise?: number
+  ): Promise<{ status: string; version: number; message?: string }> => {
     requireAuth();
-    return request(`/bookings/${encodeURIComponent(id)}/cancel/`, "POST", { expected_version });
+    return request(`/bookings/${encodeURIComponent(id)}/cancel/`, "POST", {
+      expected_version,
+      ...(acceptedFeePaise != null ? { accepted_fee_paise: acceptedFeePaise } : {}),
+    });
   },
+
+  /** Current cancellation & refund terms (public). */
+  cancellationPolicy: async (): Promise<CancellationTerms> =>
+    request<CancellationTerms>("/policies/cancellation/"),
 
   technicianLocation: async (bookingId: string) => {
     requireAuth();
