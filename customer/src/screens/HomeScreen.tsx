@@ -1,7 +1,6 @@
-import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import React, { useMemo, useState } from "react";
 import {
-  Alert,
   Dimensions,
   Image,
   Keyboard,
@@ -13,193 +12,28 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import {
   BrandAssets,
-  CategoryCardAssets,
   HomeIconAssets,
-  ServiceBannerAssets,
   SpotlightAssets,
-  getServiceListImage,
 } from "../assets";
 import { formatInr } from "../components/ServiceCard";
+import { CategoryGrid } from "../components/CategoryGrid";
+import { ServiceImage } from "../components/ServiceImage";
+import { HomePromoVideo } from "../components/HomePromoVideo";
+import { SearchSuggestions } from "../components/SearchSuggestions";
 import { useApp } from "../state/AppContext";
+import { bookingStatusLabel, isClosedBooking } from "../utils/bookingStatus";
+import { formatSlotDayLong, formatSlotTime } from "../utils/checkout";
 import { colors, radii, radius, spacing } from "../theme";
 import type { Service } from "../types";
 
 // ============================================================================
 // STATIC DATA: Module-level singletons for 0ms instant render & zero re-allocations
 // ============================================================================
-const POPULAR_SEARCHES = [
-  "AC service",
-  "Washing machine",
-  "Fridge repair",
-  "Water tank cleaning",
-  "Sofa repair",
-  "Electrician",
-  "Plumber",
-  "Deep house cleaning",
-];
 
-const PROMO_CAROUSEL_SLIDES = [
-  {
-    id: "ac-summer",
-    title: "AC Deep Cleaning & Gas Refill",
-    subtitle: "Starts at ₹499 • Verified experts",
-    cta: "Book now",
-    categorySlug: "ac",
-    image: ServiceBannerAssets.ac,
-    badge: "RECOMMENDED",
-  },
-  {
-    id: "tank-clean",
-    title: "Water Tank 6-Stage UV Sanitizing",
-    subtitle: "Starts at ₹799 • 100% sludge removal",
-    cta: "Book now",
-    categorySlug: "water-tank-cleaning",
-    image: ServiceBannerAssets["water-tank-cleaning"],
-    badge: "POPULAR",
-  },
-  {
-    id: "appliances",
-    title: "Appliance Quick Repair & Fix",
-    subtitle: "Starts at ₹299 • Washing Machine, Fridge",
-    cta: "Book now",
-    categorySlug: "appliances",
-    image: ServiceBannerAssets.appliances,
-    badge: "SAME DAY",
-  },
-  {
-    id: "sofa-deep",
-    title: "Sofa Spa & Upholstery Care",
-    subtitle: "Starts at ₹499 • Deep stain removal",
-    cta: "Book now",
-    categorySlug: "sofa",
-    image: ServiceBannerAssets.sofa,
-    badge: "TRENDING",
-  },
-];
-
-const HOME_CATEGORIES = [
-  {
-    key: "cleaning",
-    title: "Cleaning &\nPest Control",
-    timeBadge: "55 mins",
-    icon: HomeIconAssets["deep-cleaning"],
-    slug: "cleaning",
-  },
-  {
-    key: "ac",
-    title: "AC & Appliance\nRepair",
-    timeBadge: "44 mins",
-    icon: HomeIconAssets.ac,
-    slug: "ac",
-  },
-  {
-    key: "handyman",
-    title: "Electrician,\nPlumber & Carpenter",
-    timeBadge: "29 mins",
-    icon: HomeIconAssets.handyman,
-    slug: "electrician",
-  },
-  {
-    key: "tank",
-    title: "Water Tank\nCleaning",
-    timeBadge: "30 mins",
-    icon: HomeIconAssets["water-tank-cleaning"],
-    slug: "water-tank-cleaning",
-  },
-  {
-    key: "appliances",
-    title: "Washing Machine\n& Refrigerator",
-    timeBadge: "45 mins",
-    icon: HomeIconAssets["appliance-services"],
-    slug: "appliances",
-  },
-  {
-    key: "sofa",
-    title: "Sofa Repair\n& Cleaning",
-    timeBadge: "50 mins",
-    icon: HomeIconAssets["sofa-repair"],
-    slug: "sofa",
-  },
-  {
-    key: "mosquito",
-    title: "Mosquito Net\nProtection",
-    timeBadge: "60 mins",
-    icon: HomeIconAssets["mosquito-net"],
-    slug: "mosquito-net",
-  },
-  {
-    key: "painting",
-    title: "Home Painting\n& Upgrade",
-    timeBadge: "24 hrs",
-    icon: HomeIconAssets.carpenter,
-    slug: "carpenter",
-  },
-];
-
-const NEW_AND_NOTEWORTHY = [
-  {
-    id: "full-home",
-    title: "Full Home / By Room Cleaning",
-    timeBadge: "45 mins",
-    image: CategoryCardAssets.cleaning,
-    slug: "cleaning",
-  },
-  {
-    id: "tank-sanitize",
-    title: "Water Tank Deep Sanitize",
-    timeBadge: "30 mins",
-    image: ServiceBannerAssets["water-tank-cleaning"],
-    slug: "water-tank-cleaning",
-  },
-  {
-    id: "living-bed",
-    title: "Living & Bedroom Cleaning",
-    timeBadge: "50 mins",
-    image: CategoryCardAssets.appliances,
-    slug: "cleaning",
-  },
-  {
-    id: "sofa-deep",
-    title: "Sofa Deep Cleaning & Repair",
-    timeBadge: "49 mins",
-    image: ServiceBannerAssets.sofa,
-    slug: "sofa",
-  },
-  {
-    id: "stove-repair",
-    title: "Stove Service & Repair",
-    timeBadge: "44 mins",
-    image: HomeIconAssets["kitchen-cleaning"],
-    slug: "appliances",
-  },
-  {
-    id: "wm-tuneup",
-    title: "Washing Machine Repair",
-    timeBadge: "45 mins",
-    image: HomeIconAssets["washing-machine"],
-    slug: "appliances",
-  },
-  {
-    id: "fridge-refill",
-    title: "Refrigerator Gas Refill",
-    timeBadge: "40 mins",
-    image: HomeIconAssets.refrigerator,
-    slug: "appliances",
-  },
-  {
-    id: "electrician-quick",
-    title: "Electrician On-Demand",
-    timeBadge: "29 mins",
-    image: HomeIconAssets.electrician,
-    slug: "electrician",
-  },
-];
-
-const BANNER_WIDTH = Dimensions.get("window").width - spacing.lg * 2;
-const BANNER_HEIGHT = Math.round(BANNER_WIDTH * 0.44);
 const PRODUCT_CARD_WIDTH = Math.min(Dimensions.get("window").width * 0.4, 160);
 
 export function HomeScreen() {
@@ -210,6 +44,7 @@ export function HomeScreen() {
     setActiveTab,
     setSelectedCategorySlug,
     selectedCity,
+    selectedLocation,
     setDetailService,
     setSearchQuery,
     activeTrackingBooking,
@@ -222,62 +57,44 @@ export function HomeScreen() {
     addToCart,
     updateQuantity,
     setIsCartOpen,
+    activeTab,
+    openHomeSheet,
   } = useApp();
 
-  const [hintIndex, setHintIndex] = useState(0);
-  const [searchFocused, setSearchFocused] = useState(false);
   const [localSearch, setLocalSearch] = useState("");
-  const [activeSlide, setActiveSlide] = useState(0);
-  const bannerScrollRef = useRef<any>(null);
 
-  // Rotating search placeholder hint every 2.5s (matching ps-mobile)
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setHintIndex((prev) => (prev + 1) % POPULAR_SEARCHES.length);
-    }, 2500);
-    return () => clearInterval(timer);
-  }, []);
+  const activeAddressLine = selectedLocation
+    ? [selectedLocation.locality, selectedLocation.city].filter(Boolean).join(", ")
+    : savedAddresses && savedAddresses.length > 0
+      ? savedAddresses[0].line_1 || savedAddresses[0].locality || savedAddresses[0].label || selectedCity
+      : selectedCity;
 
-  // Auto-advancing banner carousel every 4s (matching ps-mobile)
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setActiveSlide((prev) => {
-        const next = (prev + 1) % PROMO_CAROUSEL_SLIDES.length;
-        bannerScrollRef.current?.scrollTo({
-          x: next * (BANNER_WIDTH + spacing.md),
-          animated: true,
-        });
-        return next;
-      });
-    }, 4000);
-    return () => clearInterval(timer);
-  }, []);
+  // Header shows where the service will be done (no promised arrival time).
+  const locationHeading = selectedLocation?.locality || selectedCity;
+  const locationSubline =
+    activeAddressLine && activeAddressLine !== locationHeading ? activeAddressLine : "Change location";
 
-  const activeAddressLine =
-    savedAddresses && savedAddresses.length > 0
-      ? savedAddresses[0].line_1 || savedAddresses[0].locality || savedAddresses[0].label || `${selectedCity} • Anna Nagar`
-      : `${selectedCity} • Anna Nagar`;
-
-  const handleQuickSearch = (query: string) => {
-    setSearchQuery(query);
-    setSearchFocused(false);
+  /** Opens the Services screen with results for the query across all services. */
+  const handleSearch = () => {
+    const query = localSearch.trim();
+    if (!query) return;
     Keyboard.dismiss();
+    setSelectedCategorySlug(null);
+    setSearchQuery(query);
     setActiveTab("services");
+    setLocalSearch("");
   };
+
+  // Spotlight: exactly one full-width banner visible at a time.
+  const { width: windowWidth } = useWindowDimensions();
+  const spotlightWidth = windowWidth - spacing.lg * 2;
+  const [spotlightIndex, setSpotlightIndex] = useState(0);
 
   const handleSelectCategory = (catSlug: string) => {
     setSelectedCategorySlug(catSlug);
     setSearchQuery("");
-    setSearchFocused(false);
     Keyboard.dismiss();
     setActiveTab("services");
-  };
-
-  const handleWalletPress = () => {
-    Alert.alert(
-      "NammaPros Wallet",
-      "Current Wallet Balance: ₹0\n\nEarn ₹100 cashback on your next home service booking!"
-    );
   };
 
   const handleProfilePress = () => {
@@ -293,7 +110,7 @@ export function HomeScreen() {
       await Share.share({
         title: "NammaPros - Home Services at Your Doorstep",
         message:
-          "Book trusted electricians, plumbers, AC repair, water tank cleaning, and appliances with NammaPros! Get ₹100 cashback using my link: https://nammapros.com",
+          "Book trusted electricians, plumbers, AC repair, water tank cleaning, and appliances with NammaPros: https://nammapros.com",
       });
     } catch {}
   };
@@ -306,7 +123,6 @@ export function HomeScreen() {
     return services.slice(0, 8);
   }, [services]);
 
-  const showSearchPanel = searchFocused || localSearch.trim().length > 0;
 
   return (
     <ScrollView
@@ -327,7 +143,8 @@ export function HomeScreen() {
           1. NAMMAPROS BURGUNDY HERO HEADER WITH PS-MOBILE TOPBAR
           ======================================================== */}
       <View style={styles.brandHeaderContainer}>
-        {/* Top Line: Location Dropdown + Wallet + Cart + Profile Buttons */}
+        <View style={styles.headerContent}>
+        {/* Top Line: Location Dropdown + Cart + Profile Buttons */}
         <View style={styles.headerTopRow}>
           <Pressable
             onPress={() => setIsLocationModalOpen(true)}
@@ -336,26 +153,16 @@ export function HomeScreen() {
             accessibilityLabel={`Current location: ${activeAddressLine}`}
           >
             <View style={styles.locationTitleRow}>
-              <Text style={styles.etaHeading}>In 29 mins</Text>
+              <Text style={styles.etaHeading} numberOfLines={1}>{locationHeading}</Text>
               <Ionicons name="chevron-down" size={15} color={colors.white} />
             </View>
             <Text style={styles.locationDropdownText} numberOfLines={1}>
-              Home - {activeAddressLine}
+              {locationSubline}
             </Text>
           </Pressable>
 
-          {/* Right Action Icons: Wallet, Round Cart, Round Profile */}
+          {/* Right Action Icons: Cart and Profile */}
           <View style={styles.headerRightActions}>
-            <Pressable
-              onPress={handleWalletPress}
-              style={styles.walletPill}
-              accessibilityRole="button"
-              accessibilityLabel="Wallet Balance"
-            >
-              <Ionicons name="wallet" size={14} color={colors.primary} />
-              <Text style={styles.walletPillText}>₹0</Text>
-            </Pressable>
-
             <Pressable
               onPress={() => setIsCartOpen(true)}
               style={styles.roundHeaderBtn}
@@ -383,22 +190,20 @@ export function HomeScreen() {
           </View>
         </View>
 
-        {/* Search Bar with Rotating Placeholder Hint (matching ps-mobile) */}
-        <View style={[styles.searchBarPill, showSearchPanel && styles.searchBarPillActive]}>
-          <Ionicons name="search" size={18} color={colors.muted} />
+        {/* Search bar: results open on the Services screen */}
+        <View style={styles.searchBarPill}>
+          <Pressable onPress={handleSearch} hitSlop={8} accessibilityRole="button" accessibilityLabel="Search">
+            <Ionicons name="search" size={18} color={colors.muted} />
+          </Pressable>
           <TextInput
             value={localSearch}
             onChangeText={setLocalSearch}
-            onFocus={() => setSearchFocused(true)}
-            placeholder={`Search for ‘${POPULAR_SEARCHES[hintIndex]}’`}
+            placeholder="Search for a service"
             placeholderTextColor="#78716C"
             style={styles.searchInput}
             returnKeyType="search"
-            onSubmitEditing={() => {
-              if (localSearch.trim()) {
-                handleQuickSearch(localSearch.trim());
-              }
-            }}
+            autoCorrect={false}
+            onSubmitEditing={handleSearch}
           />
           {Boolean(localSearch.length > 0) ? (
             <Pressable
@@ -411,168 +216,124 @@ export function HomeScreen() {
           ) : null}
         </View>
 
-        {/* Dropdown Search Suggestions Panel (matching ps-mobile) */}
-        {showSearchPanel && (
-          <View style={styles.searchPanelWrap}>
-            <View style={styles.panelHeaderRow}>
-              <Text style={styles.panelTitle}>Popular Searches</Text>
-              <Pressable
-                onPress={() => {
-                  setSearchFocused(false);
-                  setLocalSearch("");
-                  Keyboard.dismiss();
-                }}
-              >
-                <Text style={styles.panelCloseText}>Done</Text>
-              </Pressable>
-            </View>
-            <View style={styles.chipsWrap}>
-              {POPULAR_SEARCHES.map((query) => (
-                <Pressable
-                  key={query}
-                  onPress={() => handleQuickSearch(query)}
-                  style={styles.searchChip}
-                >
-                  <Ionicons name="trending-up" size={13} color={colors.primary} />
-                  <Text style={styles.searchChipText}>{query}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        )}
+        {/* Matching service names while typing */}
+        <SearchSuggestions
+          query={localSearch}
+          services={services}
+          onPickService={(service) => {
+            Keyboard.dismiss();
+            setLocalSearch("");
+            setDetailService(service);
+          }}
+          onSeeAll={handleSearch}
+        />
+        </View>
+      </View>
+
+      {/* Promo banner directly below the search bar */}
+      <Pressable
+        onPress={() => handleSelectCategory("full-house-cleaning")}
+        style={({ pressed }) => [
+          styles.searchPromoBanner,
+          { width: spotlightWidth, height: spotlightWidth / SPOTLIGHT_RATIO },
+          pressed && styles.pressed,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel="Full house cleaning"
+      >
+        <HomePromoVideo active={activeTab === "home"} style={styles.spotlightBannerImg} />
+      </Pressable>
+
+      {/* Home services: six tiles, 2 rows x 3 columns */}
+      <View style={styles.categoryGridSection}>
+        <CategoryGrid />
       </View>
 
       {/* ========================================================
           ACTIVE BOOKING BANNER (If technician on the way)
           ======================================================== */}
-      {Boolean(activeTrackingBooking) && (
+      {Boolean(activeTrackingBooking) && activeTrackingBooking && !isClosedBooking(activeTrackingBooking.status) && (
         <Pressable
           onPress={() => setActiveTab("bookings")}
           style={styles.activeBookingCard}
           accessibilityRole="button"
-          accessibilityLabel="Track live booking"
+          accessibilityLabel="View booking"
         >
           <View style={styles.activeBookingTop}>
             <View style={styles.activeBookingBadge}>
               <View style={styles.livePulseDot} />
-              <Text style={styles.activeBookingBadgeText}>LIVE TRACKING</Text>
+              <Text style={styles.activeBookingBadgeText}>
+                {bookingStatusLabel(activeTrackingBooking.status).toUpperCase()}
+              </Text>
             </View>
-            <Text style={styles.activeBookingEta}>Arriving in ~15 mins</Text>
+            {Boolean(activeTrackingBooking.slot?.start_at) && (
+              <Text style={styles.activeBookingEta}>
+                {formatSlotDayLong(activeTrackingBooking.slot.start_at)}, {formatSlotTime(activeTrackingBooking.slot.start_at)}
+              </Text>
+            )}
           </View>
           <View style={styles.activeBookingMiddle}>
-            <Text style={styles.activeBookingTitle}>
-              {activeTrackingBooking?.service_name || activeTrackingBooking?.service}
-            </Text>
+            <Text style={styles.activeBookingTitle}>{activeTrackingBooking.service}</Text>
             <Text style={styles.activeBookingSub}>
-              {activeTrackingBooking?.technician?.display_name || "Ramesh K."} • On the way
+              {activeTrackingBooking.technician?.name || "Professional to be assigned"}
             </Text>
           </View>
           <View style={styles.activeBookingFooter}>
             <Ionicons name="navigate-circle" size={16} color={colors.primary} />
-            <Text style={styles.activeBookingActionText}>View Live Route &amp; Call</Text>
+            <Text style={styles.activeBookingActionText}>View booking details</Text>
             <Ionicons name="chevron-forward" size={14} color={colors.primary} />
           </View>
         </Pressable>
       )}
 
       {/* ========================================================
-          2. AUTO-SCROLLING PROMO BANNER CAROUSEL (FROM PS-MOBILE)
+          7. IN THE SPOTLIGHT CAROUSEL (MATCHING IMAGE 2)
           ======================================================== */}
-      <View style={styles.carouselContainer}>
+      <View style={styles.sectionWrap}>
+        <Text style={styles.sectionHeading}>In the spotlight</Text>
         <ScrollView
-          ref={bannerScrollRef}
           horizontal
-          showsHorizontalScrollIndicator={false}
-          snapToInterval={BANNER_WIDTH + spacing.md}
+          snapToInterval={spotlightWidth + spacing.md}
+          snapToAlignment="start"
           decelerationRate="fast"
-          contentContainerStyle={styles.carouselRow}
-          onMomentumScrollEnd={(event) =>
-            setActiveSlide(
-              Math.round(event.nativeEvent.contentOffset.x / (BANNER_WIDTH + spacing.md))
-            )
+          disableIntervalMomentum
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.spotlightScroll}
+          onMomentumScrollEnd={(e) =>
+            setSpotlightIndex(Math.round(e.nativeEvent.contentOffset.x / (spotlightWidth + spacing.md)))
           }
+          onScroll={(e) =>
+            setSpotlightIndex(Math.round(e.nativeEvent.contentOffset.x / (spotlightWidth + spacing.md)))
+          }
+          scrollEventThrottle={64}
         >
-          {PROMO_CAROUSEL_SLIDES.map((slide) => (
+          {SpotlightAssets.map((spot) => (
             <Pressable
-              key={slide.id}
-              onPress={() => handleSelectCategory(slide.categorySlug)}
-              style={({ pressed }) => [styles.bannerSlide, pressed && styles.pressed]}
+              key={spot.key}
+              onPress={() =>
+                // Banners for a multi-service group open that group's choice popup.
+                SPOTLIGHT_TO_POPUP[spot.key] ? openHomeSheet(SPOTLIGHT_TO_POPUP[spot.key]) : handleSelectCategory(spot.categorySlug)
+              }
+              style={[styles.spotlightBannerCard, { width: spotlightWidth, height: spotlightWidth / SPOTLIGHT_RATIO }]}
               accessibilityRole="button"
-              accessibilityLabel={slide.title}
+              accessibilityLabel={spot.title}
             >
               <Image
-                source={slide.image}
-                style={StyleSheet.absoluteFill}
+                source={spot.image}
+                style={styles.spotlightBannerImg}
                 resizeMode="cover"
                 fadeDuration={0}
               />
-              <View style={styles.bannerOverlay}>
-                <View style={styles.bannerBadgePill}>
-                  <Text style={styles.bannerBadgeText}>{slide.badge}</Text>
-                </View>
-                <Text style={styles.bannerTitle} numberOfLines={2}>
-                  {slide.title}
-                </Text>
-                <Text style={styles.bannerSub} numberOfLines={1}>
-                  {slide.subtitle}
-                </Text>
-                <View style={styles.bannerCtaPill}>
-                  <Text style={styles.bannerCtaText}>{slide.cta}</Text>
-                  <Ionicons name="arrow-forward" size={12} color={colors.heading} />
-                </View>
-              </View>
             </Pressable>
           ))}
         </ScrollView>
-        {/* Carousel Indicator Dots */}
-        <View style={styles.carouselDotsRow}>
-          {PROMO_CAROUSEL_SLIDES.map((slide, idx) => (
-            <View
-              key={slide.id}
-              style={[
-                styles.carouselDot,
-                idx === activeSlide && styles.carouselDotActive,
-              ]}
-            />
-          ))}
-        </View>
-      </View>
-
-      {/* ========================================================
-          3. 4-COLUMN CATEGORY GRID (DIRECT ICONS WITHOUT BOX)
-          ======================================================== */}
-      <View style={styles.categoryGridSection}>
-        <View style={styles.categoryGrid4Col}>
-          {HOME_CATEGORIES.map((cat) => (
-            <Pressable
-              key={cat.key}
-              onPress={() => handleSelectCategory(cat.slug)}
-              style={({ pressed }) => [
-                styles.categoryCard4Col,
-                pressed && styles.categoryCard4ColPressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={cat.title.replace("\n", " ")}
-            >
-              <Image
-                source={cat.icon}
-                style={styles.categoryIconImg}
-                resizeMode="contain"
-                fadeDuration={0}
-              />
-
-              {Boolean(cat.timeBadge) && (
-                <View style={styles.timeBadgePill}>
-                  <Text style={styles.timeBadgeText}>{cat.timeBadge}</Text>
-                </View>
-              )}
-
-              <Text style={styles.categoryCardLabel} numberOfLines={2}>
-                {cat.title}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        {SpotlightAssets.length > 1 && (
+          <View style={styles.spotlightDots}>
+            {SpotlightAssets.map((spot, i) => (
+              <View key={spot.key} style={[styles.spotlightDot, i === spotlightIndex && styles.spotlightDotActive]} />
+            ))}
+          </View>
+        )}
       </View>
 
       {/* ========================================================
@@ -581,7 +342,7 @@ export function HomeScreen() {
       {mostBooked.length > 0 && (
         <View style={styles.sectionWrap}>
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionHeading}>Most Booked Services</Text>
+            <Text style={[styles.sectionHeading, styles.sectionHeadingInRow]}>Most Booked Services</Text>
             <Pressable onPress={() => setActiveTab("services")}>
               <Text style={styles.sectionActionText}>See all</Text>
             </Pressable>
@@ -594,7 +355,7 @@ export function HomeScreen() {
             {mostBooked.map((service) => {
               const inCart = cartItems.find((i) => i.service.id === service.id);
               const defaultPkg = service.packages?.[0];
-              const price = defaultPkg?.price_paise ?? service.starting_price_paise ?? 49900;
+              const price = defaultPkg?.price_paise ?? service.starting_price_paise ?? null;
 
               return (
                 <Pressable
@@ -605,18 +366,17 @@ export function HomeScreen() {
                   accessibilityLabel={service.name}
                 >
                   <View style={styles.productCardImgWrap}>
-                    <Image
-                      source={getServiceListImage(service)}
+                    <ServiceImage
+                      service={service}
                       style={styles.productCardImg}
                       resizeMode="cover"
-                      fadeDuration={0}
                     />
                   </View>
                   <Text numberOfLines={2} style={styles.productCardTitle}>
                     {service.name}
                   </Text>
                   <Text style={styles.productCardPrice}>
-                    Starts at {formatInr(price)}
+                    {price != null ? `Starts at ${formatInr(price)}` : "Price on inspection"}
                   </Text>
                   {inCart && defaultPkg ? (
                     <View style={styles.productStepper}>
@@ -663,177 +423,16 @@ export function HomeScreen() {
       )}
 
       {/* ========================================================
-          5. NATIVE SMART PRODUCTS SECTION (MATCHING IMAGE 1)
-          ======================================================== */}
-      <View style={styles.sectionWrap}>
-        <Text style={styles.sectionHeading}>Native Smart Products</Text>
-        <View style={styles.smartProductsRow}>
-          <Pressable
-            onPress={() => handleSelectCategory("appliances")}
-            style={styles.smartProductCard}
-            accessibilityRole="button"
-            accessibilityLabel="Native Water Purifier"
-          >
-            <View style={styles.smartProductCardBox}>
-              <Image
-                source={HomeIconAssets["water-purifier"]}
-                style={styles.smartProductImg}
-                resizeMode="contain"
-                fadeDuration={0}
-              />
-            </View>
-            <Text style={styles.smartProductTitle}>Native Water Purifier</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => handleSelectCategory("electrician")}
-            style={styles.smartProductCard}
-            accessibilityRole="button"
-            accessibilityLabel="Native Smart Locks"
-          >
-            <View style={styles.smartProductCardBox}>
-              <Image
-                source={HomeIconAssets.cctv}
-                style={styles.smartProductImg}
-                resizeMode="contain"
-                fadeDuration={0}
-              />
-            </View>
-            <Text style={styles.smartProductTitle}>Native Smart Locks</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* ========================================================
-          6. REFER & EARN CASHBACK BANNER (FROM PS-MOBILE)
-          ======================================================== */}
-      <View style={styles.sectionWrap}>
-        <Pressable
-          onPress={handleShareApp}
-          style={({ pressed }) => [styles.referCard, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Refer and earn ₹100 cashback"
-        >
-          <View style={styles.referCopy}>
-            <Text style={styles.referTitle}>Refer and earn ₹100 cashback</Text>
-            <Text style={styles.referText}>
-              Share the NammaPros app with friends &amp; family to earn wallet credits
-            </Text>
-            <View style={styles.referButton}>
-              <Ionicons name="share-social" size={15} color={colors.white} />
-              <Text style={styles.referButtonText}>Share App</Text>
-            </View>
-          </View>
-          <View style={styles.referArt}>
-            <Ionicons name="gift" size={42} color={colors.primary} />
-          </View>
-        </Pressable>
-      </View>
-
-      {/* ========================================================
-          7. IN THE SPOTLIGHT CAROUSEL (MATCHING IMAGE 2)
-          ======================================================== */}
-      <View style={styles.sectionWrap}>
-        <Text style={styles.sectionHeading}>In the spotlight</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.spotlightScroll}
-        >
-          {SpotlightAssets.map((spot) => (
-            <Pressable
-              key={spot.key}
-              onPress={() => handleSelectCategory(spot.categorySlug)}
-              style={styles.spotlightBannerCard}
-              accessibilityRole="button"
-              accessibilityLabel={spot.title}
-            >
-              <Image
-                source={spot.image}
-                style={styles.spotlightBannerImg}
-                resizeMode="cover"
-                fadeDuration={0}
-              />
-              <View style={styles.spotlightOverlay}>
-                <Text style={styles.spotlightTag}>{spot.subtitle}</Text>
-                <Text style={styles.spotlightTitle}>{spot.title}</Text>
-                <View style={styles.spotlightBookBtn}>
-                  <Text style={styles.spotlightBookBtnText}>Book now</Text>
-                </View>
-              </View>
-            </Pressable>
-          ))}
-        </ScrollView>
-      </View>
-
-      {/* ========================================================
-          8. NEW AND NOTEWORTHY SECTION (MATCHING IMAGE 2)
-          ======================================================== */}
-      <View style={styles.sectionWrap}>
-        <Text style={styles.sectionHeading}>New and noteworthy</Text>
-        <View style={styles.newNoteworthyGrid}>
-          {NEW_AND_NOTEWORTHY.map((item) => (
-            <Pressable
-              key={item.id}
-              onPress={() => handleSelectCategory(item.slug)}
-              style={({ pressed }) => [
-                styles.noteworthyCard,
-                pressed && styles.noteworthyCardPressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={item.title}
-            >
-              <View style={styles.noteworthyImageWrap}>
-                <Image
-                  source={item.image}
-                  style={styles.noteworthyImg}
-                  resizeMode="cover"
-                  fadeDuration={0}
-                />
-              </View>
-              <Text style={styles.noteworthyTitle} numberOfLines={2}>
-                {item.title}
-              </Text>
-              <View style={styles.noteworthyBadgeRow}>
-                <Text style={styles.noteworthyBadgeText}>⚡ {item.timeBadge}</Text>
-              </View>
-            </Pressable>
-          ))}
-        </View>
-      </View>
-
-      {/* ========================================================
-          9. TRUST BANNER: "You call. We fix it right."
+          9. TRUST BANNER: "Your Home, Our Trusted Experts"
           ======================================================== */}
       <View style={styles.trustBannerWrap}>
-        <View style={styles.trustBannerCard}>
-          <Text style={styles.trustBannerHead1}>You call.</Text>
-          <Text style={styles.trustBannerHead2}>We fix it right.</Text>
-
-          <View style={styles.trustTechnicianImgWrap}>
-            <Image
-              source={BrandAssets.heroTechnicians}
-              style={styles.trustTechnicianImg}
-              resizeMode="contain"
-              fadeDuration={0}
-            />
-          </View>
-
-          {/* 3 Frosted Glass Pills Row matching Image 3 */}
-          <View style={styles.trustPillsContainer}>
-            <View style={styles.trustGlassPill}>
-              <Text style={styles.trustGlassPillText}>Trained on{"\n"}real repairs</Text>
-            </View>
-            <View style={styles.trustGlassPillDivider} />
-            <View style={styles.trustGlassPill}>
-              <Text style={styles.trustGlassPillText}>Service with{"\n"}warranty</Text>
-            </View>
-            <View style={styles.trustGlassPillDivider} />
-            <View style={styles.trustGlassPill}>
-              <Text style={styles.trustGlassPillText}>ID & police{"\n"}verified</Text>
-            </View>
-          </View>
-        </View>
+        <Image
+          source={BrandAssets.trustedExperts}
+          style={[styles.trustExpertsImg, { width: spotlightWidth, height: spotlightWidth / TRUSTED_EXPERTS_RATIO }]}
+          resizeMode="cover"
+          fadeDuration={0}
+          accessibilityLabel="Your home, our trusted experts. Same-day repair, expert technicians, reliable service."
+        />
       </View>
 
       {/* ========================================================
@@ -848,17 +447,55 @@ export function HomeScreen() {
           Transparent upfront pricing, background-verified professionals, and our 30-Day Free Rework Guarantee.
         </Text>
       </View>
+
+      {/* ========================================================
+          SHARE NAMMAPROS (end of the Home screen)
+          ======================================================== */}
+      <View style={styles.sectionWrap}>
+        <Pressable
+          onPress={handleShareApp}
+          style={({ pressed }) => [styles.referCard, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Share NammaPros"
+        >
+          <View style={styles.referCopy}>
+            <Text style={styles.referTitle}>Share NammaPros</Text>
+            <Text style={styles.referText}>
+              Tell friends &amp; family about trusted home services near them
+            </Text>
+            <View style={styles.referButton}>
+              <Ionicons name="share-social" size={15} color={colors.white} />
+              <Text style={styles.referButtonText}>Share App</Text>
+            </View>
+          </View>
+          <View style={styles.referArt}>
+            <Ionicons name="gift" size={42} color={colors.primary} />
+          </View>
+        </Pressable>
+      </View>
     </ScrollView>
   );
 }
 
+/** Spotlight banners that open a Home choice popup (Home grid tile key) instead of a page. */
+const SPOTLIGHT_TO_POPUP: Record<string, string> = {
+  handyman: "handyman", // Electrician, Plumber & Carpenter
+};
+
+/** Spotlight artwork is 788 x 442. */
+const SPOTLIGHT_RATIO = 788 / 442;
+
+/** "Your Home, Our Trusted Experts" artwork is 1080 x 1150. */
+const TRUSTED_EXPERTS_RATIO = 1080 / 1150;
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F9F6F3",
+    backgroundColor: colors.surface,
   },
   content: {
-    paddingBottom: 90,
+    // Small end margin only: the floating cart bar no longer shows on Home.
+    paddingBottom: spacing.lg,
   },
   pressed: {
     opacity: 0.75,
@@ -867,11 +504,14 @@ const styles = StyleSheet.create({
   // 1. Burgundy Brand Header Container
   brandHeaderContainer: {
     backgroundColor: colors.primary,
-    paddingHorizontal: spacing.lg,
-    paddingTop: 8,
-    paddingBottom: 16,
+    overflow: "hidden",
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
+  },
+  headerContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: 8,
+    paddingBottom: spacing.md,
   },
   headerTopRow: {
     flexDirection: "row",
@@ -974,10 +614,6 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
-  searchBarPillActive: {
-    borderWidth: 1.5,
-    borderColor: colors.primaryDark,
-  },
   searchInput: {
     fontSize: 14,
     fontWeight: "500",
@@ -987,62 +623,12 @@ const styles = StyleSheet.create({
   },
 
   // Search Panel Dropdown (matching ps-mobile)
-  searchPanelWrap: {
-    backgroundColor: colors.white,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    marginTop: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  panelHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  panelTitle: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: colors.muted,
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-  },
-  panelCloseText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-  chipsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  searchChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: radii.pill,
-    backgroundColor: "#F5F3F1",
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  searchChipText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.heading,
-  },
 
   // Active Live Tracking Card
   activeBookingCard: {
     backgroundColor: "#FDF4F6",
     marginHorizontal: spacing.lg,
-    marginTop: spacing.md,
+    marginTop: spacing.xxl,
     padding: spacing.md,
     borderRadius: radii.xl,
     borderWidth: 1.5,
@@ -1109,158 +695,31 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  // 2. Auto-scrolling Banner Carousel (from ps-mobile)
-  carouselContainer: {
-    marginTop: spacing.lg,
-    gap: 8,
-  },
-  carouselRow: {
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
-  bannerSlide: {
-    width: BANNER_WIDTH,
-    height: BANNER_HEIGHT,
-    borderRadius: radii.xl,
-    overflow: "hidden",
-    position: "relative",
-    backgroundColor: colors.primaryDark,
-  },
-  bannerOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(0, 0, 0, 0.45)",
-    padding: spacing.lg,
-    justifyContent: "center",
-    alignItems: "flex-start",
-  },
-  bannerBadgePill: {
-    backgroundColor: "rgba(255, 255, 255, 0.25)",
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderRadius: 4,
-    marginBottom: 6,
-  },
-  bannerBadgeText: {
-    fontSize: 9.5,
-    fontWeight: "800",
-    color: colors.white,
-    letterSpacing: 0.5,
-  },
-  bannerTitle: {
-    fontSize: 17,
-    fontWeight: "900",
-    color: colors.white,
-    lineHeight: 22,
-    maxWidth: "80%",
-  },
-  bannerSub: {
-    fontSize: 12,
-    fontWeight: "500",
-    color: "rgba(255, 255, 255, 0.9)",
-    marginTop: 3,
-  },
-  bannerCtaPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: colors.white,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: radii.pill,
-    marginTop: 10,
-  },
-  bannerCtaText: {
-    fontSize: 11.5,
-    fontWeight: "800",
-    color: colors.heading,
-  },
-  carouselDotsRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 4,
-  },
-  carouselDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#DCD8D3",
-  },
-  carouselDotActive: {
-    width: 18,
-    backgroundColor: colors.primary,
-  },
-
-  // 3. 4-Column Category Grid matching Image 1
+  // 3. Home category grid
   categoryGridSection: {
     paddingHorizontal: spacing.md,
-    marginTop: spacing.xl,
+    marginTop: spacing.xxl,
   },
-  categoryGrid4Col: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    rowGap: 14,
-  },
-  categoryCard4Col: {
-    width: "23.5%",
-    backgroundColor: "transparent",
-    paddingVertical: 4,
-    paddingHorizontal: 2,
-    alignItems: "center",
-    borderWidth: 0,
-  },
-  categoryCard4ColPressed: {
-    opacity: 0.65,
-    transform: [{ scale: 0.95 }],
-  },
-  categoryIconImg: {
-    width: 56,
-    height: 56,
-    aspectRatio: 1,
-  },
-  timeBadgePill: {
-    backgroundColor: "#ECFDF5",
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: 4,
-    marginTop: 3,
-  },
-  timeBadgeText: {
-    fontSize: 9.5,
-    fontWeight: "800",
-    color: "#059669",
-  },
-  categoryCardLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.ink,
-    textAlign: "center",
-    marginTop: 4,
-    lineHeight: 14,
-  },
-
   // 4. Most Booked Horizontal Scroll Section (from ps-mobile)
   sectionWrap: {
-    marginTop: spacing.xl,
+    marginTop: spacing.xxxl + spacing.sm,
     paddingHorizontal: spacing.lg,
   },
   sectionHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: spacing.md,
+    marginBottom: spacing.lg,
+  },
+  sectionHeadingInRow: {
+    marginBottom: 0,
   },
   sectionHeading: {
     fontSize: 18,
     fontWeight: "800",
     color: colors.heading,
     letterSpacing: -0.3,
+    marginBottom: spacing.lg,
   },
   sectionActionText: {
     fontSize: 13,
@@ -1438,9 +897,22 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingVertical: 2,
   },
+  searchPromoBanner: {
+    alignSelf: "center",
+    marginTop: spacing.xl,
+    borderRadius: radii.xl,
+    overflow: "hidden",
+    backgroundColor: colors.surface,
+  },
+  spotlightDots: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: spacing.md,
+  },
+  spotlightDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#D6CEC6" },
+  spotlightDotActive: { width: 18, backgroundColor: colors.primary },
   spotlightBannerCard: {
-    width: 270,
-    height: 145,
     borderRadius: radii.xl,
     overflow: "hidden",
     backgroundColor: colors.surface,
@@ -1536,8 +1008,12 @@ const styles = StyleSheet.create({
 
   // 9. Trust Banner "You call. We fix it right."
   trustBannerWrap: {
-    marginTop: spacing.xl,
+    marginTop: spacing.xxxl + spacing.sm,
     paddingHorizontal: spacing.lg,
+  },
+  trustExpertsImg: {
+    borderRadius: radii.xl,
+    alignSelf: "center",
   },
   trustBannerCard: {
     backgroundColor: "#1C3B47",
@@ -1608,12 +1084,12 @@ const styles = StyleSheet.create({
   // 10. The NammaPros Promise Footer
   promiseCard: {
     marginHorizontal: spacing.lg,
-    marginTop: spacing.xl,
+    marginTop: spacing.xxxl,
     padding: spacing.md,
-    backgroundColor: "#F4EFEA",
+    backgroundColor: colors.surface,
     borderRadius: radii.lg,
     borderWidth: 1,
-    borderColor: "#E5DDD6",
+    borderColor: colors.border,
     gap: 6,
   },
   promiseHeader: {

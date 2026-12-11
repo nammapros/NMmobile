@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -12,14 +12,14 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../api";
-import { getServiceImage, getServicePopupImage } from "../assets";
+import { BrandAssets } from "../assets";
 import { formatInr } from "../components/ServiceCard";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
-import type { Package, Service } from "../types";
+import type { Package, Service, ServiceReviewPage } from "../types";
 
 function cleanHtmlText(html?: string): string[] {
   if (!html) return [];
@@ -49,12 +49,34 @@ export function ServiceDetailModal() {
     updateQuantity,
     setIsCartOpen,
     selectedPincode,
+    setIsHelpModalOpen,
   } = useApp();
 
   const [liveService, setLiveService] = useState<Service | null>(null);
   const [loadingLive, setLoadingLive] = useState(false);
   const [selectedPkgIndex, setSelectedPkgIndex] = useState(0);
   const [expandedFaqIndex, setExpandedFaqIndex] = useState<number | null>(null);
+  const [reviewPage, setReviewPage] = useState<ServiceReviewPage | null>(null);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+
+  // Newest 10 customer reviews for this service, straight from the backend.
+  useEffect(() => {
+    const key = detailService?.id || detailService?.slug;
+    setReviewPage(null);
+    if (!key) return;
+    let active = true;
+    setReviewsLoading(true);
+    api
+      .serviceReviews(key, 10)
+      .then((res) => active && setReviewPage(res))
+      .catch(() => active && setReviewPage(null))
+      .finally(() => active && setReviewsLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [detailService?.id, detailService?.slug]);
+  const insets = useSafeAreaInsets();
+  const topInset = Math.max(insets.top, Platform.OS === "android" ? StatusBar.currentHeight || 0 : 0);
 
   useEffect(() => {
     if (!detailService?.slug) {
@@ -87,54 +109,40 @@ export function ServiceDetailModal() {
 
   const currentService = liveService || detailService;
 
+  // Only real backend packages can be booked; never invent one.
   const packages: Package[] =
-    currentService.packages && currentService.packages.length > 0
-      ? currentService.packages
-      : [
-          {
-            id: `pkg-${detailService.id}-std`,
-            name: "Standard Inspection & Service",
-            pricing_model: "FIXED_PRICE",
-            duration_minutes: 60,
-            inclusions: [
-              "Inspection & issue diagnosis",
-              "Applicable for all major brands",
-              `Service charge: ${formatInr(detailService.starting_price_paise ?? 19900)}`,
-              "30-Day Rework Guarantee included",
-            ],
-            exclusions: ["Cost of spare parts if required"],
-            price_paise: detailService.starting_price_paise ?? 19900,
-          },
-        ];
+    currentService.packages && currentService.packages.length > 0 ? currentService.packages : [];
 
-  const activePkg = packages[selectedPkgIndex] || packages[0];
-  const pricePaise = activePkg.price_paise ?? currentService.starting_price_paise ?? 19900;
-  const mrpPaise =
-    activePkg.mrp_paise ??
-    currentService.starting_mrp_paise ??
-    (pricePaise ? Math.round(pricePaise * 1.3) : undefined);
-  const discountPercent =
-    activePkg.discount_percent ??
-    currentService.starting_discount_percent ??
-    (mrpPaise && pricePaise && mrpPaise > pricePaise
-      ? Math.round(((mrpPaise - pricePaise) / mrpPaise) * 100)
-      : null);
+  const activePkg: Package | null = packages[selectedPkgIndex] ?? packages[0] ?? null;
+  const pricePaise = activePkg?.price_paise ?? currentService.starting_price_paise ?? null;
+  // MRP and discount only when the backend provides them.
+  const mrpPaise = activePkg?.mrp_paise ?? currentService.starting_mrp_paise ?? null;
+  const hasRealDiscount = pricePaise != null && mrpPaise != null && mrpPaise > pricePaise;
+  const discountPercent = hasRealDiscount
+    ? activePkg?.discount_percent ??
+      currentService.starting_discount_percent ??
+      Math.round(((mrpPaise! - pricePaise!) / mrpPaise!) * 100)
+    : null;
+  const ratingAvg =
+    reviewPage?.average_rating ?? currentService.average_rating ?? currentService.rating_avg ?? null;
+  const reviewCount = reviewPage?.review_count ?? currentService.review_count ?? 0;
+  const reviews = reviewPage?.results ?? [];
 
-  const cartItem = cartItems.find(
-    (item) => item.service.id === detailService.id && item.pkg.id === activePkg.id
-  );
+  const cartItem = activePkg
+    ? cartItems.find((item) => item.service.id === detailService.id && item.pkg.id === activePkg.id)
+    : undefined;
   const inCartCount = cartItem?.quantity ?? 0;
 
   const handleAddToCart = () => {
-    addToCart(detailService, activePkg, 1);
+    if (activePkg) addToCart(detailService, activePkg, 1);
   };
 
   const handleIncrease = () => {
-    updateQuantity(detailService.id, activePkg.id, 1);
+    if (activePkg) updateQuantity(detailService.id, activePkg.id, 1);
   };
 
   const handleDecrease = () => {
-    updateQuantity(detailService.id, activePkg.id, -1);
+    if (activePkg) updateQuantity(detailService.id, activePkg.id, -1);
   };
 
   const normalizeList = (val?: string[] | string): string[] => {
@@ -152,28 +160,19 @@ export function ServiceDetailModal() {
     return [];
   };
 
-  const rawPkgInc = normalizeList(activePkg.inclusions);
+  const rawPkgInc = normalizeList(activePkg?.inclusions);
   const rawSvcInc = normalizeList(currentService.inclusions);
   const displayInclusions: string[] =
     rawPkgInc.length > 0
       ? rawPkgInc
-      : rawSvcInc.length > 0
-      ? rawSvcInc
-      : [
-          "Comprehensive inspection & diagnosis",
-          "Applicable for all major brands",
-          `Standard service charge: ${formatInr(pricePaise)}`,
-          "Post-service quality check",
-        ];
+      : rawSvcInc;
 
-  const rawPkgExc = normalizeList(activePkg.exclusions);
+  const rawPkgExc = normalizeList(activePkg?.exclusions);
   const rawSvcExc = normalizeList(currentService.exclusions);
   const displayExclusions: string[] =
     rawPkgExc.length > 0
       ? rawPkgExc
-      : rawSvcExc.length > 0
-      ? rawSvcExc
-      : ["Spare parts and replacement materials charged extra at MRP"];
+      : rawSvcExc;
 
   // FAQs from live backend
   const faqs = currentService.faqs && currentService.faqs.length > 0 ? currentService.faqs : [];
@@ -188,10 +187,10 @@ export function ServiceDetailModal() {
       visible={Boolean(detailService)}
       animationType="slide"
       transparent={false}
-      statusBarTranslucent={false}
+      statusBarTranslucent
       onRequestClose={() => setDetailService(null)}
     >
-      <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
+      <SafeAreaView style={[styles.safeArea, { paddingTop: topInset + spacing.sm }]} edges={["left", "right", "bottom"]}>
         <StatusBar barStyle="dark-content" />
 
         <SwipeBackContainer onBack={() => setDetailService(null)} style={styles.swipeContainer}>
@@ -223,11 +222,13 @@ export function ServiceDetailModal() {
           <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
             {/* Top Hero Photo Container */}
             <View style={styles.heroImageContainer}>
+              {/* Same bundled banner for every service; backend popup banners are not used in the app. */}
               <Image
-                source={getServicePopupImage(currentService)}
+                source={BrandAssets.servicePopup}
                 style={styles.heroImage}
                 resizeMode="cover"
                 fadeDuration={0}
+                accessibilityLabel="Our trusted service partners: affordable pricing, same-day service, expert professionals"
               />
 
               {loadingLive && (
@@ -250,15 +251,15 @@ export function ServiceDetailModal() {
                 </View>
               )}
 
-              <View style={styles.ratingBadge}>
-                <Ionicons name="star" size={13} color={colors.gold} />
-                <Text style={styles.ratingText}>
-                  {currentService.rating_avg ? currentService.rating_avg.toFixed(1) : "4.9"}
-                </Text>
-                <Text style={styles.reviewCount}>
-                  ({currentService.review_count || 120}+ reviews)
-                </Text>
-              </View>
+              {ratingAvg != null && reviewCount > 0 && (
+                <View style={styles.ratingBadge}>
+                  <Ionicons name="star" size={13} color={colors.gold} />
+                  <Text style={styles.ratingText}>{Number(ratingAvg).toFixed(1)}</Text>
+                  <Text style={styles.reviewCount}>
+                    ({reviewCount} {reviewCount === 1 ? "review" : "reviews"})
+                  </Text>
+                </View>
+              )}
             </View>
 
             {/* Service Name */}
@@ -266,8 +267,10 @@ export function ServiceDetailModal() {
 
             {/* Price Row with MRP strikethrough & discount */}
             <View style={styles.priceRow}>
-              <Text style={styles.servicePrice}>{formatInr(pricePaise)}</Text>
-              {Boolean(mrpPaise && mrpPaise > pricePaise) && (
+              <Text style={styles.servicePrice}>
+                {pricePaise != null ? formatInr(pricePaise) : "Price on inspection"}
+              </Text>
+              {hasRealDiscount && (
                 <Text style={styles.mrpPrice}>{formatInr(mrpPaise)}</Text>
               )}
               {Boolean(discountPercent && discountPercent > 0) && (
@@ -279,17 +282,17 @@ export function ServiceDetailModal() {
 
             {/* Badges Row: Duration & Pricing Model */}
             <View style={styles.tagsRow}>
-              {Boolean(activePkg.duration_minutes) && (
+              {Boolean(activePkg?.duration_minutes) && (
                 <View style={styles.tagItem}>
                   <Ionicons name="time-outline" size={14} color={colors.primary} />
-                  <Text style={styles.tagText}>{activePkg.duration_minutes} mins</Text>
+                  <Text style={styles.tagText}>{activePkg?.duration_minutes} mins</Text>
                 </View>
               )}
-              {Boolean(activePkg.pricing_model) && (
+              {Boolean(activePkg?.pricing_model) && (
                 <View style={styles.tagItem}>
                   <Ionicons name="pricetag-outline" size={14} color={colors.inkSecondary} />
                   <Text style={styles.tagText}>
-                    {activePkg.pricing_model === "INSPECTION_BASED"
+                    {activePkg?.pricing_model === "INSPECTION_BASED"
                       ? "Inspection Based"
                       : "Standard Pricing"}
                   </Text>
@@ -318,7 +321,7 @@ export function ServiceDetailModal() {
                 >
                   {packages.map((pkg, idx) => {
                     const isSelected = selectedPkgIndex === idx;
-                    const pkgPaise = pkg.price_paise ?? currentService.starting_price_paise ?? 19900;
+                    const pkgPaise = pkg.price_paise ?? null;
                     return (
                       <Pressable
                         key={pkg.id || idx}
@@ -329,7 +332,7 @@ export function ServiceDetailModal() {
                           {pkg.name}
                         </Text>
                         <Text style={[styles.pkgPrice, isSelected && styles.pkgPriceActive]}>
-                          {formatInr(pkgPaise)}
+                          {pkgPaise != null ? formatInr(pkgPaise) : "On inspection"}
                         </Text>
                         {Boolean(pkg.duration_minutes) && (
                           <Text style={styles.pkgDuration}>⏱ {pkg.duration_minutes} mins</Text>
@@ -341,7 +344,8 @@ export function ServiceDetailModal() {
               </View>
             )}
 
-            {/* Inclusions Card (What is included) */}
+            {/* Inclusions Card (What is included) — only real backend content */}
+            {displayInclusions.length > 0 && (
             <View style={styles.sectionCard}>
               <View style={styles.sectionHeaderRow}>
                 <Ionicons name="checkmark-done-circle" size={20} color="#16A34A" />
@@ -358,6 +362,7 @@ export function ServiceDetailModal() {
                 ))}
               </View>
             </View>
+            )}
 
             {/* Exclusions Card (What is not included) */}
             {Boolean(displayExclusions.length > 0) && (
@@ -428,6 +433,56 @@ export function ServiceDetailModal() {
               </View>
             )}
 
+            {/* Customer reviews (newest 10 from the backend) */}
+            {(reviewsLoading || reviews.length > 0) && (
+              <View style={styles.sectionCard}>
+                <View style={styles.sectionHeaderRow}>
+                  <Ionicons name="star" size={18} color={colors.gold} />
+                  <Text style={styles.sectionCardTitle}>
+                    Customer Reviews
+                    {ratingAvg != null && reviewCount > 0
+                      ? ` · ${Number(ratingAvg).toFixed(1)} (${reviewCount})`
+                      : ""}
+                  </Text>
+                </View>
+                {reviewsLoading && reviews.length === 0 ? (
+                  <ActivityIndicator color={colors.primary} style={{ paddingVertical: spacing.md }} />
+                ) : (
+                  reviews.map((r, idx) => (
+                    <View key={r.id} style={[reviewStyles.item, idx > 0 && reviewStyles.divider]}>
+                      <View style={reviewStyles.headRow}>
+                        <View style={reviewStyles.avatar}>
+                          <Text style={reviewStyles.avatarText}>
+                            {(r.customer_name || "C").trim().charAt(0).toUpperCase()}
+                          </Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={reviewStyles.name} numberOfLines={1}>
+                            {r.customer_name || "Customer"}
+                          </Text>
+                          <Text style={reviewStyles.meta} numberOfLines={1}>
+                            {[r.area, formatReviewDate(r.created_at)].filter(Boolean).join(" · ")}
+                          </Text>
+                        </View>
+                        <View style={reviewStyles.ratingPill}>
+                          <Ionicons name="star" size={11} color={colors.white} />
+                          <Text style={reviewStyles.ratingPillText}>{r.rating}</Text>
+                        </View>
+                      </View>
+                      {Boolean(r.comment) && <Text style={reviewStyles.comment}>{r.comment}</Text>}
+                      {Boolean(r.tags && r.tags.length > 0) && (
+                        <View style={reviewStyles.tagsRow}>
+                          {(r.tags ?? []).slice(0, 4).map((t) => (
+                            <Text key={t} style={reviewStyles.tag}>{t}</Text>
+                          ))}
+                        </View>
+                      )}
+                    </View>
+                  ))
+                )}
+              </View>
+            )}
+
             {/* Trust & Guarantee Callout */}
             <View style={styles.guaranteeCallout}>
               <View style={styles.guaranteeIconCircle}>
@@ -445,14 +500,28 @@ export function ServiceDetailModal() {
 
         {/* Bottom Fixed Action Bar */}
         <View style={styles.bottomBar}>
-          {inCartCount === 0 ? (
+          {!activePkg ? (
+            <Pressable
+              onPress={() => {
+                setDetailService(null);
+                setIsHelpModalOpen(true);
+              }}
+              style={styles.addToCartBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Contact support to book"
+            >
+              <Text style={styles.addToCartText}>Contact support to book</Text>
+            </Pressable>
+          ) : inCartCount === 0 ? (
             <Pressable
               onPress={handleAddToCart}
               style={styles.addToCartBtn}
               accessibilityRole="button"
               accessibilityLabel="Add to Cart"
             >
-              <Text style={styles.addToCartText}>Add to Cart • {formatInr(pricePaise)}</Text>
+              <Text style={styles.addToCartText}>
+                Add to Cart{pricePaise != null ? ` • ${formatInr(pricePaise)}` : ""}
+              </Text>
             </Pressable>
           ) : (
             <View style={styles.stepperRow}>
@@ -481,11 +550,54 @@ export function ServiceDetailModal() {
   );
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function formatReviewDate(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+const reviewStyles = StyleSheet.create({
+  item: { paddingVertical: spacing.md, gap: 6 },
+  divider: { borderTopWidth: 1, borderTopColor: colors.borderLight },
+  headRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  avatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: { color: colors.primary, fontWeight: "800", fontSize: 14 },
+  name: { fontSize: 14, fontWeight: "700", color: colors.ink },
+  meta: { fontSize: 12, color: colors.muted, marginTop: 1 },
+  ratingPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "#16A34A",
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  ratingPillText: { color: colors.white, fontWeight: "800", fontSize: 12 },
+  comment: { fontSize: 13.5, color: colors.inkSecondary, lineHeight: 19 },
+  tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  tag: {
+    fontSize: 11,
+    color: colors.primary,
+    backgroundColor: colors.primaryLight,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    overflow: "hidden",
+  },
+});
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.surface,
-    paddingTop: Platform.OS === "android" ? Math.max(StatusBar.currentHeight || 28, 28) : 0,
   },
   swipeContainer: {
     flex: 1,
@@ -529,8 +641,8 @@ const styles = StyleSheet.create({
   },
   heroImageContainer: {
     width: "100%",
-    aspectRatio: 16 / 9,
-    backgroundColor: "#F3EFEC",
+    aspectRatio: 2, // banner artwork is 1200 x 600
+    backgroundColor: colors.white,
     position: "relative",
     overflow: "hidden",
   },

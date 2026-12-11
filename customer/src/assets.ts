@@ -1,4 +1,5 @@
 import type { ImageSourcePropType } from "react-native";
+import type { ServiceCategory } from "./types";
 
 export const BrandAssets = {
   wordmark: require("../assets/images/brand/nammapros-wordmark-v2.png"),
@@ -6,21 +7,24 @@ export const BrandAssets = {
   heroTechnicians: require("../assets/images/brand/hero-technicians-pair.webp"),
   technicianCutout: require("../assets/images/brand/hero-technician-cutout.png"),
   appBanner: require("../assets/images/brand/app-download-banner.webp"),
+  trustedExperts: require("../assets/images/brand/home-trusted-experts.webp"),
+  /** Top banner of every service popup. */
+  servicePopup: require("../assets/images/brand/service-popup-banner.webp"),
 };
 
 export const HomeIconAssets: Record<string, ImageSourcePropType> = {
-  "deep-cleaning": require("../assets/images/service-icons-np/deep_cleaning.png"),
-  handyman: require("../assets/images/service-icons-np/electrician_plumber_carpenter.png"),
-  "appliance-services": require("../assets/images/service-icons-np/appliances.png"),
-  "water-tank-cleaning": require("../assets/images/service-icons-np/tank_cleaning.png"),
-  "mosquito-net": require("../assets/images/service-icons-np/mosquito_net.png"),
-  "sofa-repair": require("../assets/images/service-icons-np/sofa_cleaning_repair.png"),
-  "bathroom-cleaning": require("../assets/images/service-icons-np/bathroom_cleaning.png"),
-  "kitchen-cleaning": require("../assets/images/service-icons-np/kitchen_cleaning.png"),
-  "full-house-cleaning": require("../assets/images/service-icons-np/full_house_cleaning.png"),
-  electrician: require("../assets/images/service-icons-np/electrician.png"),
-  plumber: require("../assets/images/service-icons-np/plumber.png"),
-  carpenter: require("../assets/images/service-icons-np/carpenter.png"),
+  "deep-cleaning": require("../assets/images/thumbnails/service-icons-np/deep_cleaning.png"),
+  handyman: require("../assets/images/thumbnails/service-icons-np/electrician_plumber_carpenter.png"),
+  "appliance-services": require("../assets/images/thumbnails/service-icons-np/appliances.png"),
+  "water-tank-cleaning": require("../assets/images/thumbnails/service-icons-np/tank_cleaning.png"),
+  "mosquito-net": require("../assets/images/thumbnails/service-icons-np/mosquito_net.png"),
+  "sofa-repair": require("../assets/images/thumbnails/service-icons-np/sofa_cleaning_repair.png"),
+  "bathroom-cleaning": require("../assets/images/thumbnails/service-icons-np/bathroom_cleaning.png"),
+  "kitchen-cleaning": require("../assets/images/thumbnails/service-icons-np/kitchen_cleaning.png"),
+  "full-house-cleaning": require("../assets/images/thumbnails/service-icons-np/full_house_cleaning.png"),
+  electrician: require("../assets/images/thumbnails/service-icons-np/electrician.png"),
+  plumber: require("../assets/images/thumbnails/service-icons-np/plumber.png"),
+  carpenter: require("../assets/images/thumbnails/service-icons-np/carpenter.png"),
   ac: require("../assets/images/home-icons/appliances/ac.png"),
   "washing-machine": require("../assets/images/home-icons/appliances/washing-machine.png"),
   geyser: require("../assets/images/home-icons/appliances/geyser.png"),
@@ -52,7 +56,7 @@ export const SpotlightAssets = [
     title: "Bathroom cleaning",
     subtitle: "Bring back your bathroom's shine",
     image: require("../assets/images/spotlight/bathroom-cleaning.webp"),
-    categorySlug: "cleaning",
+    categorySlug: "bathroom-cleaning",
   },
   {
     key: "washing-machine",
@@ -73,82 +77,92 @@ export const SpotlightAssets = [
     title: "Kitchen cleaning",
     subtitle: "Deep degreasing & surface sanitize",
     image: require("../assets/images/spotlight/kitchen-cleaning.webp"),
-    categorySlug: "cleaning",
+    categorySlug: "kitchen-cleaning",
   },
 ];
 
 export const ServiceBannerAssets: Record<string, ImageSourcePropType> = {
-  ac: require("../assets/images/banners/ac-service.png"),
-  "washing-machine": require("../assets/images/banners/washing-machine.png"),
-  refrigerator: require("../assets/images/banners/refrigerator.png"),
-  tv: require("../assets/images/banners/tv-repair.png"),
-  geyser: require("../assets/images/banners/geyser.png"),
-  "water-purifier": require("../assets/images/banners/water-purifier.png"),
-  "water-tank-cleaning": require("../assets/images/banners/water-tank-cleaning.png"),
-  "mosquito-net": require("../assets/images/banners/mosquito-net.png"),
-  sofa: require("../assets/images/banners/sofa-repair.png"),
-  cctv: require("../assets/images/banners/cctv.png"),
-  microwave: require("../assets/images/banners/microwave.png"),
-  dishwasher: require("../assets/images/banners/dishwasher.png"),
-  appliances: require("../assets/images/banners/washing-machine.png"),
-  cleaning: require("../assets/images/spotlight/bathroom-cleaning.webp"),
-  electrician: require("../assets/images/spotlight/handyman.webp"),
-  plumber: require("../assets/images/spotlight/handyman.webp"),
-  carpenter: require("../assets/images/spotlight/handyman.webp"),
+  ac: require("../assets/images/banners/optimized/ac-service.webp"),
+  "air-conditioning": require("../assets/images/banners/optimized/ac-service.webp"),
+  "washing-machine": require("../assets/images/banners/optimized/washing-machine.webp"),
+  refrigerator: require("../assets/images/banners/optimized/refrigerator.webp"),
+  tv: require("../assets/images/banners/optimized/tv-repair.webp"),
+  geyser: require("../assets/images/banners/optimized/geyser.webp"),
+  "water-purifier": require("../assets/images/banners/optimized/water-purifier.webp"),
+  "water-tank-cleaning": require("../assets/images/banners/optimized/water-tank-cleaning.webp"),
+  "mosquito-net": require("../assets/images/banners/optimized/mosquito-net.webp"),
+  sofa: require("../assets/images/banners/optimized/sofa-repair.webp"),
+  "sofa-repair": require("../assets/images/banners/optimized/sofa-repair.webp"),
+  cctv: require("../assets/images/banners/optimized/cctv.webp"),
+  microwave: require("../assets/images/banners/optimized/microwave.webp"),
+  dishwasher: require("../assets/images/banners/optimized/dishwasher.webp"),
+  stove: require("../assets/images/banners/optimized/stove.webp"),
+  appliances: require("../assets/images/banners/optimized/washing-machine.webp"),
+  "appliance-services": require("../assets/images/banners/optimized/washing-machine.webp"),
+  cleaning: require("../assets/images/banners/optimized/full-house-cleaning.webp"),
+  "deep-cleaning": require("../assets/images/banners/optimized/full-house-cleaning.webp"),
+  "full-house-cleaning": require("../assets/images/banners/optimized/full-house-cleaning.webp"),
+  "bathroom-cleaning": require("../assets/images/banners/optimized/bathroom-cleaning.webp"),
+  "kitchen-cleaning": require("../assets/images/banners/optimized/kitchen-cleaning.webp"),
+  electrician: require("../assets/images/banners/optimized/electrician.webp"),
+  plumber: require("../assets/images/banners/optimized/plumber.webp"),
+  carpenter: require("../assets/images/banners/optimized/carpenter.webp"),
 };
 
 export const CategoryCardAssets: Record<string, ImageSourcePropType> = {
-  ac: require("../assets/images/banners/ac-service.png"),
-  appliances: require("../assets/images/banners/washing-machine.png"),
+  ac: require("../assets/images/banners/optimized/ac-service.webp"),
+  appliances: require("../assets/images/banners/optimized/washing-machine.webp"),
   cleaning: require("../assets/images/spotlight/bathroom-cleaning.webp"),
   electrician: require("../assets/images/spotlight/handyman.webp"),
   plumber: require("../assets/images/spotlight/handyman.webp"),
   carpenter: require("../assets/images/spotlight/handyman.webp"),
-  "water-tank-cleaning": require("../assets/images/banners/water-tank-cleaning.png"),
-  sofa: require("../assets/images/banners/sofa-repair.png"),
-  "mosquito-net": require("../assets/images/banners/mosquito-net.png"),
+  "water-tank-cleaning": require("../assets/images/banners/optimized/water-tank-cleaning.webp"),
+  sofa: require("../assets/images/banners/optimized/sofa-repair.webp"),
+  "mosquito-net": require("../assets/images/banners/optimized/mosquito-net.webp"),
 };
 
 // ============================================================================
 // STATIC SERVICE ASSETS: Pre-bundled local images for instant 0ms rendering
+// Only unbranded artwork: earlier service photos showed another company's
+// uniform and logo and must not be shipped.
 // ============================================================================
 export const StaticServiceAssets: Record<string, ImageSourcePropType> = {
   // AC Specific Services
   "ac-foam-jet": require("../assets/images/services/ac-foam-jet.png"),
-  "ac-chemical-wash": require("../assets/images/services/ac-chemical-wash.png"),
+  "ac-chemical-wash": require("../assets/images/service-icons/ac.png"),
   "ac-gas-refill": require("../assets/images/services/ac-gas-refill.png"),
-  "ac-inspection": require("../assets/images/services/ac-inspection.png"),
-  "ac-installation": require("../assets/images/services/ac-installation.png"),
-  "ac-uninstallation": require("../assets/images/services/ac-uninstallation.png"),
-  "ac-service": require("../assets/images/services/ac-service.png"),
+  "ac-inspection": require("../assets/images/service-icons/ac.png"),
+  "ac-installation": require("../assets/images/service-icons/ac.png"),
+  "ac-uninstallation": require("../assets/images/service-icons/ac.png"),
+  "ac-service": require("../assets/images/service-icons/ac.png"),
   "foam-jet": require("../assets/images/services/ac-foam-jet.png"),
-  "chemical-wash": require("../assets/images/services/ac-chemical-wash.png"),
+  "chemical-wash": require("../assets/images/service-icons/ac.png"),
   "gas-refill": require("../assets/images/services/ac-gas-refill.png"),
-  "split-ac": require("../assets/images/services/ac-service.png"),
-  "window-ac": require("../assets/images/services/ac-service.png"),
-  ac: require("../assets/images/services/ac-service.png"),
+  "split-ac": require("../assets/images/service-icons/ac.png"),
+  "window-ac": require("../assets/images/service-icons/ac.png"),
+  ac: require("../assets/images/service-icons/ac.png"),
 
   // Appliances
-  "washing-machine": require("../assets/images/services/washing-machine.png"),
-  refrigerator: require("../assets/images/services/refrigerator.png"),
-  fridge: require("../assets/images/services/refrigerator.png"),
-  geyser: require("../assets/images/services/geyser.png"),
-  "water-purifier": require("../assets/images/services/water-purifier.png"),
-  ro: require("../assets/images/services/water-purifier.png"),
-  tv: require("../assets/images/services/tv.png"),
-  microwave: require("../assets/images/services/microwave.png"),
-  dishwasher: require("../assets/images/services/dishwasher.png"),
-  chimney: require("../assets/images/services/chimney.png"),
-  cctv: require("../assets/images/services/cctv.png"),
+  "washing-machine": require("../assets/images/service-icons/washing-machine.png"),
+  refrigerator: require("../assets/images/service-icons/refrigerator.png"),
+  fridge: require("../assets/images/service-icons/refrigerator.png"),
+  geyser: require("../assets/images/service-icons/geyser.png"),
+  "water-purifier": require("../assets/images/service-icons/water-purifier.png"),
+  ro: require("../assets/images/service-icons/water-purifier.png"),
+  tv: require("../assets/images/service-icons/tv.png"),
+  microwave: require("../assets/images/service-icons/microwave.png"),
+  dishwasher: require("../assets/images/service-icons/dishwasher.png"),
+  chimney: require("../assets/images/service-icons/chimney.jpg"),
+  cctv: require("../assets/images/service-icons/cctv.png"),
 
   // Cleaning & Home Maintenance
-  "water-tank": require("../assets/images/services/water-tank.png"),
-  tank: require("../assets/images/services/water-tank.png"),
-  "water-tank-cleaning": require("../assets/images/services/water-tank.png"),
-  sofa: require("../assets/images/services/sofa-repair.png"),
-  "sofa-repair": require("../assets/images/services/sofa-repair.png"),
-  mosquito: require("../assets/images/services/mosquito-net.png"),
-  "mosquito-net": require("../assets/images/services/mosquito-net.png"),
+  "water-tank": require("../assets/images/service-icons/water-tank.png"),
+  tank: require("../assets/images/service-icons/water-tank.png"),
+  "water-tank-cleaning": require("../assets/images/service-icons/water-tank.png"),
+  sofa: require("../assets/images/service-icons/sofa-repair.png"),
+  "sofa-repair": require("../assets/images/service-icons/sofa-repair.png"),
+  mosquito: require("../assets/images/service-icons/mosquito-net.png"),
+  "mosquito-net": require("../assets/images/service-icons/mosquito-net.png"),
   bathroom: require("../assets/images/service-icons-np/bathroom_cleaning.png"),
   kitchen: require("../assets/images/service-icons-np/kitchen_cleaning.png"),
   "deep-cleaning": require("../assets/images/service-icons-np/deep_cleaning.png"),
@@ -162,6 +176,31 @@ export const StaticServiceAssets: Record<string, ImageSourcePropType> = {
 };
 
 const imageSourceCache = new Map<string, ImageSourcePropType>();
+const categoryImageSourceCache = new Map<string, ImageSourcePropType>();
+
+function backendImageUrl(value?: string | null): string | null {
+  const image = value?.trim();
+  if (!image) return null;
+  if (/^https?:\/\//i.test(image)) return image;
+  if (image.startsWith("/")) return `https://nammapros.com${image}`;
+  return null;
+}
+
+export function getCategoryImage(
+  category: ServiceCategory | undefined,
+  variant: "icon" | "banner",
+  fallback: ImageSourcePropType
+): ImageSourcePropType {
+  const url = variant === "icon"
+    ? backendImageUrl(category?.icon_url)
+    : backendImageUrl(category?.banner_image) || backendImageUrl(category?.image_url);
+  if (!url) return fallback;
+  const cached = categoryImageSourceCache.get(url);
+  if (cached) return cached;
+  const source = { uri: url };
+  categoryImageSourceCache.set(url, source);
+  return source;
+}
 
 export function getServiceImage(
   service?: {
@@ -176,11 +215,12 @@ export function getServiceImage(
     banner_image?: string | null;
     image_url?: string | null;
     popup_cover_image?: string | null;
-    popup_content_image?: string | null;
-  },
-  variant: "list" | "popup" = "list"
+  }
 ): ImageSourcePropType {
   if (!service) return ServiceBannerAssets.ac;
+
+  const backendImage =
+    service.list_image || service.landing_thumbnail || service.main_image || service.cover_image || service.banner_image || service.popup_cover_image || service.image_url;
 
   const rawKey =
     service.id ||
@@ -190,13 +230,16 @@ export function getServiceImage(
     service.main_image ||
     service.name ||
     "default";
-  const cacheKey = `${variant}:${rawKey}`;
+  const cacheKey = `${rawKey}:${backendImage || ""}`;
 
   const cached = imageSourceCache.get(cacheKey);
   if (cached) return cached;
 
   const resolve = (): ImageSourcePropType => {
-    // 1. FIRST: Check bundled static assets for 0ms instant loading
+    // Prefer the backend's image for this placement; use bundled art when absent.
+    const remoteUrl = backendImageUrl(backendImage);
+    if (remoteUrl) return { uri: remoteUrl };
+
     const slug = (service.slug || "").toLowerCase().trim();
     const name = (service.name || "").toLowerCase().trim();
     const cat = (service.category || "").toLowerCase().trim();
@@ -235,39 +278,6 @@ export function getServiceImage(
     if (key.includes("carpenter") || key.includes("wood") || key.includes("furniture") || key.includes("drill")) return StaticServiceAssets["carpenter"];
     if (key.includes("ac ") || key.includes("air condition") || slug.startsWith("ac")) return StaticServiceAssets["ac-service"];
 
-    // 2. SECOND: Fall back to backend network URL if custom upload exists
-    const candidateUrl =
-      variant === "popup"
-        ? service.popup_cover_image ||
-          service.cover_image ||
-          service.main_image ||
-          service.banner_image ||
-          service.landing_thumbnail ||
-          service.list_image ||
-          service.popup_content_image ||
-          service.image_url
-        : service.list_image ||
-          service.cover_image ||
-          service.main_image ||
-          service.landing_thumbnail ||
-          service.banner_image ||
-          service.popup_cover_image ||
-          service.image_url;
-
-    if (candidateUrl && typeof candidateUrl === "string" && candidateUrl.trim().length > 0) {
-      const trimmed = candidateUrl.trim();
-      if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-        return { uri: trimmed };
-      }
-      if (trimmed.startsWith("/")) {
-        const filename = trimmed.split("/").pop()?.replace(/\.[^/.]+$/, "") || "";
-        if (filename && ServiceBannerAssets[filename]) {
-          return ServiceBannerAssets[filename];
-        }
-        return { uri: `https://nammapros.com${trimmed}` };
-      }
-    }
-
     return ServiceBannerAssets.ac;
   };
 
@@ -277,9 +287,13 @@ export function getServiceImage(
 }
 
 export function getServiceListImage(service?: any): ImageSourcePropType {
-  return getServiceImage(service, "list");
+  return getServiceImage(service);
 }
 
-export function getServicePopupImage(service?: any): ImageSourcePropType {
-  return getServiceImage(service, "popup");
+export function getBundledServiceImage(service?: any): ImageSourcePropType {
+  return getServiceImage({
+    slug: service?.slug,
+    name: service?.name,
+    category: service?.category,
+  });
 }

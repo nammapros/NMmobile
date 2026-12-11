@@ -1,8 +1,9 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -14,26 +15,43 @@ import {
 } from "react-native";
 import {
   authenticateWithFirebaseOtp,
+  cancelPendingOtp,
   formatIndianPhoneNumber,
-  isValidIndianPhoneNumber,
+  listenForAutoVerification,
   sendFirebaseOtp,
-  type SendOtpResult,
 } from "../services/firebaseAuth";
+import type { Tokens } from "../api";
+import type { UserProfile } from "../types";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
 
 export function OtpModal() {
+  const insets = useSafeAreaInsets();
+
+  // Track the keyboard so the sheet can sit at the top of the screen while typing.
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const showEvt = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const show = Keyboard.addListener(showEvt, () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener(hideEvt, () => setKeyboardOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const { isAuthOpen, setIsAuthOpen, signIn } = useApp();
 
   const [step, setStep] = useState<"phone" | "otp">("phone");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [otpCode, setOtpCode] = useState("");
-  const [sessionInfo, setSessionInfo] = useState("");
-  const [isDevMode, setIsDevMode] = useState(false);
 
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
   // 30-second resend countdown timer
   const [timerSeconds, setTimerSeconds] = useState(30);
@@ -41,32 +59,60 @@ export function OtpModal() {
 
   const otpInputRef = useRef<any>(null);
 
+  const completeSignIn = async (session: { tokens: Tokens; profile: UserProfile }) => {
+    await signIn(session.tokens, session.profile);
+    setIsAuthOpen(false);
+    Alert.alert(
+      "Welcome to NammaPros!",
+      `You are signed in with ${formatIndianPhoneNumber(session.profile.phone_e164)}.`
+    );
+  };
+
   useEffect(() => {
     if (!isAuthOpen) {
       // Reset state on close
       setStep("phone");
       setPhoneNumber("");
       setOtpCode("");
-      setSessionInfo("");
       setErrorMessage(null);
+      setInfoMessage(null);
       setLoading(false);
+      setResending(false);
+      cancelPendingOtp();
       if (timerRef.current) clearInterval(timerRef.current);
     }
   }, [isAuthOpen]);
 
+  // Android can read the SMS and verify automatically; finish sign-in if it does.
+  useEffect(() => {
+    if (!isAuthOpen || step !== "otp") return;
+    return listenForAutoVerification(
+      (session) => {
+        completeSignIn(session);
+      },
+      (err) => setErrorMessage(err.message)
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthOpen, step]);
+
+  /** (Re)starts the 30-second wait before "Resend OTP" is allowed. */
+  const startResendTimer = () => {
+    setTimerSeconds(30);
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      setTimerSeconds((prev) => {
+        if (prev <= 1) {
+          if (timerRef.current) clearInterval(timerRef.current);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+
   useEffect(() => {
     if (step === "otp") {
-      setTimerSeconds(30);
-      if (timerRef.current) clearInterval(timerRef.current);
-      timerRef.current = setInterval(() => {
-        setTimerSeconds((prev) => {
-          if (prev <= 1) {
-            if (timerRef.current) clearInterval(timerRef.current);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
+      startResendTimer();
       setTimeout(() => otpInputRef.current?.focus(), 300);
     }
     return () => {
@@ -78,6 +124,7 @@ export function OtpModal() {
 
   const handleSendCode = async () => {
     setErrorMessage(null);
+    setInfoMessage(null);
     const cleanPhone = phoneNumber.replace(/\D/g, "");
     if (cleanPhone.length !== 10) {
       setErrorMessage("Please enter a valid 10-digit mobile number.");
@@ -86,9 +133,7 @@ export function OtpModal() {
 
     setLoading(true);
     try {
-      const res: SendOtpResult = await sendFirebaseOtp(cleanPhone);
-      setSessionInfo(res.sessionInfo);
-      setIsDevMode(res.isDev);
+      await sendFirebaseOtp(cleanPhone);
       setStep("otp");
       setOtpCode("");
     } catch (err: any) {
@@ -109,18 +154,7 @@ export function OtpModal() {
     setLoading(true);
 
     try {
-      const formatted = formatIndianPhoneNumber(phoneNumber);
-      const { tokens, profile } = await authenticateWithFirebaseOtp(
-        sessionInfo,
-        code,
-        formatted
-      );
-      await signIn(tokens, profile);
-      setIsAuthOpen(false);
-      Alert.alert(
-        "Welcome to NammaPros! 🎉",
-        `You are successfully signed in with ${formatted}. Your bookings and addresses will be synced.`
-      );
+      await completeSignIn(await authenticateWithFirebaseOtp(code));
     } catch (err: any) {
       setErrorMessage(err.message || "Invalid verification code. Please check and try again.");
     } finally {
@@ -137,9 +171,23 @@ export function OtpModal() {
     }
   };
 
-  const handleResendCode = () => {
-    if (timerSeconds > 0) return;
-    handleSendCode();
+  const handleResendCode = async () => {
+    if (timerSeconds > 0 || resending) return;
+    setErrorMessage(null);
+    setInfoMessage(null);
+    setResending(true);
+    try {
+      // forceResend: send a fresh SMS even though a verification is already in progress.
+      await sendFirebaseOtp(phoneNumber.replace(/\D/g, ""), true);
+      setOtpCode("");
+      startResendTimer();
+      setInfoMessage(`A new code has been sent to ${formatIndianPhoneNumber(phoneNumber)}.`);
+      otpInputRef.current?.focus();
+    } catch (err: any) {
+      setErrorMessage(err.message || "Could not resend the code. Please try again.");
+    } finally {
+      setResending(false);
+    }
   };
 
   const formattedPhoneDisplay = formatIndianPhoneNumber(phoneNumber);
@@ -149,11 +197,17 @@ export function OtpModal() {
       visible={isAuthOpen}
       animationType="slide"
       transparent
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={() => setIsAuthOpen(false)}
     >
+      {/* While typing, the sheet moves to the top so the keyboard never covers the inputs. */}
       <KeyboardAvoidingView
-        style={styles.modalOverlay}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={[
+          styles.modalOverlay,
+          keyboardOpen && { justifyContent: "flex-start", paddingTop: insets.top + spacing.md },
+        ]}
+        behavior={undefined}
       >
         <Pressable style={styles.backdrop} onPress={() => setIsAuthOpen(false)} />
 
@@ -165,7 +219,12 @@ export function OtpModal() {
               setIsAuthOpen(false);
             }
           }}
-          style={styles.sheetContainer}
+          style={[
+            styles.sheetContainer,
+            keyboardOpen
+              ? styles.sheetContainerTop
+              : { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
+          ]}
         >
           {/* Top Handle Bar */}
           <View style={styles.handleBar} />
@@ -194,6 +253,13 @@ export function OtpModal() {
             <View style={styles.errorBox}>
               <Ionicons name="alert-circle" size={16} color={colors.error} />
               <Text style={styles.errorText}>{errorMessage}</Text>
+            </View>
+          )}
+
+          {Boolean(infoMessage) && !errorMessage && (
+            <View style={styles.infoBox}>
+              <Ionicons name="checkmark-circle" size={16} color={colors.success} />
+              <Text style={styles.infoText}>{infoMessage}</Text>
             </View>
           )}
 
@@ -259,21 +325,16 @@ export function OtpModal() {
                 <Text style={styles.codeSentText}>
                   We&apos;ve sent a 6-digit code to <Text style={styles.boldPhone}>{formattedPhoneDisplay}</Text>
                 </Text>
-                <Pressable onPress={() => setStep("phone")}>
+                <Pressable
+                  onPress={() => {
+                    setInfoMessage(null);
+                    setStep("phone");
+                  }}
+                >
                   <Text style={styles.editPhoneLink}>Edit</Text>
                 </Pressable>
               </View>
 
-              {/* Dev mode / Test number banner */}
-              {Boolean(isDevMode) && (
-                <View style={styles.devModeBanner}>
-                  <Ionicons name="information-circle" size={16} color={colors.primary} />
-                  <Text style={styles.devModeText}>
-                    Test Mode: Firebase API key not set. Enter code{" "}
-                    <Text style={{ fontWeight: "800" }}>123456</Text> to sign in.
-                  </Text>
-                </View>
-              )}
 
               {/* 6 Digit Cells Display */}
               <Pressable
@@ -330,8 +391,10 @@ export function OtpModal() {
                   <Text style={styles.resendTimerText}>
                     Resend OTP ({timerSeconds}s)
                   </Text>
+                ) : resending ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
                 ) : (
-                  <Pressable onPress={handleResendCode} disabled={loading}>
+                  <Pressable onPress={handleResendCode} disabled={loading} hitSlop={10}>
                     <Text style={styles.resendActiveText}>Resend OTP</Text>
                   </Pressable>
                 )}
@@ -352,6 +415,13 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
+  },
+  sheetContainerTop: {
+    marginHorizontal: spacing.sm,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    paddingBottom: spacing.lg,
   },
   sheetContainer: {
     backgroundColor: colors.surface,
@@ -437,6 +507,23 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     color: colors.error,
+    fontWeight: "600",
+  },
+  infoBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: colors.successBg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderRadius: radii.md,
+    marginTop: spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  infoText: {
+    flex: 1,
+    fontSize: 12,
+    color: colors.success,
     fontWeight: "600",
   },
   contentBox: {
@@ -546,21 +633,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.primary,
     textDecorationLine: "underline",
-  },
-  devModeBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: colors.primarySoft,
-    padding: spacing.sm,
-    borderRadius: radii.md,
-    marginBottom: spacing.md,
-  },
-  devModeText: {
-    flex: 1,
-    fontSize: 12,
-    color: colors.primaryDark,
-    lineHeight: 16,
   },
   otpBoxesRow: {
     flexDirection: "row",

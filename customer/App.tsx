@@ -1,7 +1,8 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { StatusBar } from "expo-status-bar";
 import React from "react";
 import {
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -24,11 +25,25 @@ import { OtpModal } from "./src/screens/OtpModal";
 import { RatingModal } from "./src/screens/RatingModal";
 import { ServiceDetailModal } from "./src/screens/ServiceDetailModal";
 import { ServicesScreen } from "./src/screens/ServicesScreen";
+import { ErrorBoundary } from "./src/components/ErrorBoundary";
+import { initMonitoring, setMonitoringUser, wrapRoot } from "./src/services/monitoring";
 import { AppProvider, useApp } from "./src/state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "./src/theme";
 
+initMonitoring();
+
 function MainNavigator() {
-  const { activeTab, cartItemCount, cartTotalPaise, setIsCartOpen } = useApp();
+  const { activeTab, cartItemCount, cartTotalPaise, setIsCartOpen, user, goBack } = useApp();
+  React.useEffect(() => {
+    setMonitoringUser(user?.id ?? null);
+  }, [user?.id]);
+
+  // Android back button / back gesture: return to the previous screen instead
+  // of leaving the app. Open modals handle back themselves (onRequestClose).
+  React.useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => goBack());
+    return () => sub.remove();
+  }, [goBack]);
   const insets = useSafeAreaInsets();
   const topInset = Math.max(
     insets.top,
@@ -53,22 +68,24 @@ function MainNavigator() {
       >
         {/* Tab Screens: Persistent Mounting with display:none to prevent icon and service re-rendering */}
         <View style={styles.tabContent}>
-          <View style={[styles.screenWrap, activeTab !== "home" && styles.screenHidden]}>
+          <View pointerEvents={activeTab === "home" ? "auto" : "none"} style={[styles.screenWrap, activeTab !== "home" && styles.screenHidden]}>
             <HomeScreen />
           </View>
-          <View style={[styles.screenWrap, activeTab !== "services" && styles.screenHidden]}>
+          <View pointerEvents={activeTab === "services" ? "auto" : "none"} style={[styles.screenWrap, activeTab !== "services" && styles.screenHidden]}>
             <ServicesScreen />
           </View>
-          <View style={[styles.screenWrap, activeTab !== "bookings" && styles.screenHidden]}>
+          <View pointerEvents={activeTab === "bookings" ? "auto" : "none"} style={[styles.screenWrap, activeTab !== "bookings" && styles.screenHidden]}>
             <BookingsScreen />
           </View>
-          <View style={[styles.screenWrap, activeTab !== "account" && styles.screenHidden]}>
+          <View pointerEvents={activeTab === "account" ? "auto" : "none"} style={[styles.screenWrap, activeTab !== "account" && styles.screenHidden]}>
             <AccountScreen />
           </View>
         </View>
 
         {/* Floating Cart Bar (appears when items in cart) */}
-        {Boolean(cartItemCount > 0) && (
+        {/* Home has a cart icon in its header and Services has its own cart bar,
+            so the floating cart bar only shows on the other tabs. */}
+        {Boolean(cartItemCount > 0 && activeTab !== "services" && activeTab !== "home") && (
           <Pressable
             onPress={() => setIsCartOpen(true)}
             style={styles.floatingCart}
@@ -108,15 +125,19 @@ function MainNavigator() {
   );
 }
 
-export default function App() {
+function App() {
   return (
     <SafeAreaProvider>
-      <AppProvider>
-        <MainNavigator />
-      </AppProvider>
+      <ErrorBoundary>
+        <AppProvider>
+          <MainNavigator />
+        </AppProvider>
+      </ErrorBoundary>
     </SafeAreaProvider>
   );
 }
+
+export default wrapRoot(App);
 
 const styles = StyleSheet.create({
   safeArea: {

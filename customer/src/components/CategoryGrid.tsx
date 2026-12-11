@@ -1,5 +1,5 @@
-import { Ionicons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import React, { useEffect, useState } from "react";
 import {
   Image,
   Modal,
@@ -7,8 +7,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HomeIconAssets } from "../assets";
 import { SwipeBackContainer } from "./SwipeBackContainer";
 import { useApp } from "../state/AppContext";
@@ -30,14 +32,28 @@ interface CategoryTileDef {
 
 const HOME_TILES: CategoryTileDef[] = [
   {
-    key: "ac",
-    label: "AC Service & Repair",
-    imageKey: "ac",
-    categorySlug: "ac",
+    key: "cleaning",
+    label: "Cleaning & Pest Control",
+    imageKey: "deep-cleaning",
+    subs: [
+      { slug: "full-house-cleaning", label: "Full House Cleaning", imageKey: "full-house-cleaning" },
+      { slug: "bathroom-cleaning", label: "Bathroom Cleaning", imageKey: "bathroom-cleaning" },
+      { slug: "kitchen-cleaning", label: "Kitchen Cleaning", imageKey: "kitchen-cleaning" },
+    ],
+  },
+  {
+    key: "handyman",
+    label: "Electrical, Plumbing & Carpentry",
+    imageKey: "handyman",
+    subs: [
+      { slug: "electrician", label: "Electrician", imageKey: "electrician" },
+      { slug: "plumber", label: "Plumber", imageKey: "plumber" },
+      { slug: "carpenter", label: "Carpenter", imageKey: "carpenter" },
+    ],
   },
   {
     key: "appliances",
-    label: "Appliance Services",
+    label: "Home Appliances",
     imageKey: "appliance-services",
     subs: [
       { slug: "ac", label: "AC", imageKey: "ac" },
@@ -52,44 +68,10 @@ const HOME_TILES: CategoryTileDef[] = [
     ],
   },
   {
-    key: "deep-cleaning",
-    label: "Deep Cleaning",
-    imageKey: "deep-cleaning",
-    subs: [
-      { slug: "cleaning", label: "Bathroom Cleaning", imageKey: "bathroom-cleaning" },
-      { slug: "cleaning", label: "Kitchen Cleaning", imageKey: "kitchen-cleaning" },
-      { slug: "cleaning", label: "Full House Cleaning", imageKey: "full-house-cleaning" },
-    ],
-  },
-  {
-    key: "electrician",
-    label: "Electrician",
-    imageKey: "electrician",
-    categorySlug: "electrician",
-  },
-  {
-    key: "plumber",
-    label: "Plumber",
-    imageKey: "plumber",
-    categorySlug: "plumber",
-  },
-  {
-    key: "carpenter",
-    label: "Carpenter",
-    imageKey: "carpenter",
-    categorySlug: "carpenter",
-  },
-  {
     key: "water-tank",
     label: "Water Tank Cleaning",
     imageKey: "water-tank-cleaning",
     categorySlug: "water-tank-cleaning",
-  },
-  {
-    key: "sofa",
-    label: "Sofa Repair",
-    imageKey: "sofa-repair",
-    categorySlug: "sofa",
   },
   {
     key: "mosquito",
@@ -97,11 +79,46 @@ const HOME_TILES: CategoryTileDef[] = [
     imageKey: "mosquito-net",
     categorySlug: "mosquito-net",
   },
+  {
+    key: "sofa",
+    label: "Sofa Repair",
+    imageKey: "sofa-repair",
+    categorySlug: "sofa",
+  },
+  // AC, Bathroom and Kitchen Cleaning are reached through the Home Appliances
+  // and Cleaning & Pest Control popups, keeping Home to a 2 x 3 grid.
 ];
 
 export function CategoryGrid() {
-  const { setActiveTab, setSelectedCategorySlug } = useApp();
+  const { width: screenWidth } = useWindowDimensions();
+  const compact = screenWidth < 360;
+  const { activeTab, catalog, setActiveTab, setSelectedCategorySlug, setSearchQuery, homeSheetRequest, openHomeSheet } =
+    useApp();
   const [activeSheetTile, setActiveSheetTile] = useState<CategoryTileDef | null>(null);
+  const isApplianceSheet = activeSheetTile?.key === "appliances";
+
+  // Another part of Home (e.g. a Spotlight banner) asked for a popup to open.
+  useEffect(() => {
+    if (!homeSheetRequest) return;
+    const tile = HOME_TILES.find((t) => t.key === homeSheetRequest && t.subs);
+    if (tile) setActiveSheetTile(tile);
+    openHomeSheet(null);
+  }, [homeSheetRequest, openHomeSheet]);
+  // The sheet is drawn edge-to-edge, so keep its content above the system
+  // navigation / gesture bar (otherwise the last row hides behind it).
+  const insets = useSafeAreaInsets();
+  const sheetBottomPadding = Math.max(insets.bottom, spacing.md) + spacing.md;
+  const categories = catalog?.categories ?? [];
+
+  useEffect(() => {
+    if (activeTab !== "home") setActiveSheetTile(null);
+  }, [activeTab]);
+
+  const navigateToCategory = (slug: string) => {
+    setSelectedCategorySlug(slug);
+    setSearchQuery("");
+    setActiveTab("services");
+  };
 
   const handleTilePress = (tile: CategoryTileDef) => {
     if (tile.subs && tile.subs.length > 0) {
@@ -109,20 +126,27 @@ export function CategoryGrid() {
       return;
     }
     if (tile.categorySlug) {
-      setSelectedCategorySlug(tile.categorySlug);
-      setActiveTab("services");
+      navigateToCategory(tile.categorySlug);
     }
   };
 
   const handleSubSelect = (slug: string) => {
     setActiveSheetTile(null);
-    setSelectedCategorySlug(slug);
-    setActiveTab("services");
+    navigateToCategory(slug);
   };
+
+  // Render the known choices immediately. Catalog data enriches their images and
+  // adds new categories, but a slow request must not leave the sheet empty.
+  const subcategories = [...(activeSheetTile?.subs ?? [])];
+  if (activeSheetTile?.key === "cleaning") {
+    for (const category of categories.filter((item) => item.is_active !== false && item.slug.includes("pest"))) {
+      subcategories.push({ slug: category.slug, label: category.name, imageKey: "deep-cleaning" });
+    }
+  }
 
   return (
     <View style={styles.container}>
-      {/* 3-Column Grid matching live site */}
+      {/* Bundled icons appear immediately while backend data loads. */}
       <View style={styles.grid}>
         {HOME_TILES.map((tile) => {
           const iconSource = HomeIconAssets[tile.imageKey];
@@ -133,6 +157,7 @@ export function CategoryGrid() {
               style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}
               accessibilityRole="button"
               accessibilityLabel={tile.label}
+              accessibilityHint={tile.subs ? "Opens service choices" : "Opens services"}
             >
               <View style={styles.tileImageBox}>
                 {iconSource ? (
@@ -146,7 +171,7 @@ export function CategoryGrid() {
                   <Ionicons name="sparkles" size={28} color={colors.primary} />
                 )}
               </View>
-              <Text style={styles.tileLabel} numberOfLines={2}>
+              <Text style={[styles.tileLabel, compact && styles.compactLabel]} numberOfLines={3}>
                 {tile.label}
               </Text>
             </Pressable>
@@ -155,9 +180,11 @@ export function CategoryGrid() {
       </View>
 
       {/* Sub-Service Modal Sheet matching live site SubSheet */}
-      <Modal
-        visible={activeSheetTile !== null}
+      {activeTab === "home" && activeSheetTile !== null && <Modal
+        visible
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="slide"
         onRequestClose={() => setActiveSheetTile(null)}
       >
@@ -168,7 +195,11 @@ export function CategoryGrid() {
           />
           <SwipeBackContainer
             onBack={() => setActiveSheetTile(null)}
-            style={styles.modalSheet}
+            style={[
+              styles.modalSheet,
+              isApplianceSheet && styles.applianceModalSheet,
+              { paddingBottom: sheetBottomPadding },
+            ]}
           >
             <View style={styles.sheetHandle} />
 
@@ -187,11 +218,12 @@ export function CategoryGrid() {
 
             {/* Sub-grid of items */}
             <ScrollView
-              contentContainerStyle={styles.subGridContent}
+              contentContainerStyle={[styles.subGridContent, isApplianceSheet && styles.applianceSubGridContent]}
+              bounces={false}
               showsVerticalScrollIndicator={false}
             >
-              <View style={styles.subGrid}>
-                {activeSheetTile?.subs?.map((sub) => {
+              <View style={[styles.subGrid, isApplianceSheet && styles.applianceSubGrid]}>
+                {subcategories.map((sub) => {
                   const subIconSource = HomeIconAssets[sub.imageKey];
                   return (
                     <Pressable
@@ -199,12 +231,13 @@ export function CategoryGrid() {
                       onPress={() => handleSubSelect(sub.slug)}
                       style={({ pressed }) => [
                         styles.subTile,
+                        isApplianceSheet && styles.applianceSubTile,
                         pressed && styles.subTilePressed,
                       ]}
                       accessibilityRole="button"
                       accessibilityLabel={sub.label}
                     >
-                      <View style={styles.subTileImageBox}>
+                      <View style={[styles.subTileImageBox, isApplianceSheet && styles.applianceSubTileImageBox]}>
                         {subIconSource ? (
                           <Image
                             source={subIconSource}
@@ -216,7 +249,7 @@ export function CategoryGrid() {
                           <Ionicons name="sparkles" size={24} color={colors.primary} />
                         )}
                       </View>
-                      <Text style={styles.subTileLabel} numberOfLines={2}>
+                      <Text style={[styles.subTileLabel, compact && styles.compactLabel, isApplianceSheet && styles.applianceSubTileLabel]} numberOfLines={3}>
                         {sub.label}
                       </Text>
                     </Pressable>
@@ -226,7 +259,7 @@ export function CategoryGrid() {
             </ScrollView>
           </SwipeBackContainer>
         </View>
-      </Modal>
+      </Modal>}
     </View>
   );
 }
@@ -239,7 +272,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
-    rowGap: spacing.lg,
+    rowGap: spacing.xl,
     paddingVertical: spacing.xs,
   },
   tile: {
@@ -247,7 +280,6 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "flex-start",
-    paddingVertical: spacing.xs,
     paddingHorizontal: 2,
     borderWidth: 0,
   },
@@ -255,16 +287,18 @@ const styles = StyleSheet.create({
     opacity: 0.65,
     transform: [{ scale: 0.95 }],
   },
+  // Icons sit directly on the page: no box, border or background.
   tileImageBox: {
-    width: 64,
-    height: 64,
+    width: "62%",
+    maxWidth: 76,
+    aspectRatio: 1,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
   },
   tileImage: {
-    width: 60,
-    height: 60,
+    width: "100%",
+    height: "100%",
   },
   tileLabel: {
     fontSize: 12,
@@ -272,6 +306,11 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: "center",
     lineHeight: 16,
+    minHeight: 48,
+  },
+  compactLabel: {
+    fontSize: 11,
+    lineHeight: 14,
   },
   modalOverlay: {
     flex: 1,
@@ -282,12 +321,20 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modalSheet: {
+    // Size to content, capped by maxHeight; the list scrolls if it still doesn't fit.
+    flexShrink: 1,
     backgroundColor: colors.surface,
     borderTopLeftRadius: radii.xl,
     borderTopRightRadius: radii.xl,
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xxl,
     maxHeight: "78%",
+  },
+  // Taller sheet with roomier spacing: 9 appliances in a 3 x 3 grid.
+  applianceModalSheet: {
+    paddingHorizontal: spacing.lg,
+    minHeight: "58%",
+    maxHeight: "90%",
   },
   sheetHandle: {
     width: 40,
@@ -321,33 +368,52 @@ const styles = StyleSheet.create({
   subGridContent: {
     paddingVertical: spacing.sm,
   },
+  applianceSubGridContent: {
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
+  },
+  // Left-aligned so a partly filled last row doesn't spread to the edges.
   subGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    justifyContent: "space-between",
+    justifyContent: "flex-start",
     rowGap: spacing.md,
+    marginHorizontal: -4,
+  },
+  applianceSubGrid: {
+    rowGap: spacing.xxl,
   },
   subTile: {
-    width: "31.5%",
+    width: "33.333%",
+    paddingHorizontal: 4,
     alignItems: "center",
     justifyContent: "flex-start",
-    paddingVertical: spacing.xs,
+  },
+  applianceSubTile: {
+    width: "33.333%",
+    paddingHorizontal: spacing.sm,
   },
   subTilePressed: {
     opacity: 0.65,
     transform: [{ scale: 0.95 }],
   },
+  // Popup choice icons match the Home grid: icon only, no box or border.
   subTileImageBox: {
-    width: 60,
-    height: 60,
+    width: "62%",
+    maxWidth: 68,
+    aspectRatio: 1,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
-    backgroundColor: "transparent",
+  },
+  applianceSubTileImageBox: {
+    width: "58%",
+    maxWidth: 62,
+    marginBottom: spacing.sm,
   },
   subTileImage: {
-    width: 56,
-    height: 56,
+    width: "100%",
+    height: "100%",
   },
   subTileLabel: {
     fontSize: 12,
@@ -355,5 +421,9 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: "center",
     lineHeight: 16,
+  },
+  applianceSubTileLabel: {
+    fontSize: 12,
+    lineHeight: 15,
   },
 });

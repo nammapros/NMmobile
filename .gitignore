@@ -6,6 +6,8 @@ package-lock.json.log
 # Expo
 .expo/
 */.expo/
+.expo-check/
+*/.expo-check/
 dist/
 */dist/
 web-build/

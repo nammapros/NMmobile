@@ -1,229 +1,222 @@
-import Constants from "expo-constants";
-import { api, saveSession, type Tokens } from "../api";
+/**
+ * Phone-number sign-in via the native Firebase SDK (@react-native-firebase/auth).
+ *
+ * The native SDK performs Play Integrity (Android) / APNs + reCAPTCHA (iOS) app
+ * verification itself, which the Identity Toolkit REST API cannot do from a
+ * mobile app. There is deliberately NO test-code or offline fallback here: if
+ * Firebase or the NammaPros backend rejects the sign-in, the user is not signed in.
+ *
+ * Firebase test numbers (Console → Authentication → Sign-in method → Phone)
+ * are the supported way to sign in during QA.
+ */
+import type { ConfirmationResult } from "@react-native-firebase/auth";
+import { api, type Tokens } from "../api";
+import { reportError } from "./monitoring";
 import type { UserProfile } from "../types";
+import { formatIndianPhoneNumber, isValidIndianPhoneNumber } from "../utils/phone";
 
-export interface FirebaseConfig {
-  apiKey: string;
-  projectId: string;
-  authDomain: string;
-}
-
-const extra = (Constants.expoConfig?.extra as Record<string, string> | undefined) || {};
-
-export const firebaseConfig: FirebaseConfig = {
-  apiKey:
-    process.env.EXPO_PUBLIC_FIREBASE_API_KEY ||
-    extra.firebaseApiKey ||
-    "",
-  projectId:
-    process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID ||
-    extra.firebaseProjectId ||
-    "",
-  authDomain:
-    process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN ||
-    extra.firebaseAuthDomain ||
-    "",
-};
-
-export function isFirebaseConfigured(): boolean {
-  return Boolean(firebaseConfig.apiKey && firebaseConfig.apiKey.length > 10);
-}
-
-export function formatIndianPhoneNumber(rawPhone: string): string {
-  const digits = rawPhone.replace(/\D/g, "");
-  const last10 = digits.slice(-10);
-  return `+91${last10}`;
-}
-
-export function isValidIndianPhoneNumber(phone: string): boolean {
-  const formatted = formatIndianPhoneNumber(phone);
-  return /^\+91[6-9]\d{9}$/.test(formatted);
-}
+export { formatIndianPhoneNumber, isValidIndianPhoneNumber } from "../utils/phone";
 
 export interface SendOtpResult {
-  sessionInfo: string;
-  isDev: boolean;
-  message: string;
   phoneNumber: string;
+  message: string;
+}
+
+let pendingConfirmation: ConfirmationResult | null = null;
+
+type FirebaseAuthModule = typeof import("@react-native-firebase/auth");
+let firebaseModule: FirebaseAuthModule | null = null;
+
+export const SIGN_IN_UNAVAILABLE_MESSAGE =
+  "Sign-in isn't available in this build of the app. Please install the latest version.";
+
+/**
+ * Loads the native Firebase module on first use instead of at app start, so a
+ * binary built without it (e.g. Expo Go, or an iOS build before
+ * GoogleService-Info.plist is added) still opens; only sign-in is unavailable.
+ */
+function firebase(): FirebaseAuthModule {
+  if (firebaseModule) return firebaseModule;
+  try {
+    firebaseModule = require("@react-native-firebase/auth") as FirebaseAuthModule;
+    firebaseModule.getAuth();
+    return firebaseModule;
+  } catch {
+    firebaseModule = null;
+    throw new Error(SIGN_IN_UNAVAILABLE_MESSAGE);
+  }
+}
+
+/** Whether phone sign-in can work in this binary. */
+export function isPhoneSignInAvailable(): boolean {
+  try {
+    firebase();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Firebase errors caused by project/app setup rather than by the user. */
+const SETUP_ERROR_CODES = new Set([
+  "auth/app-not-authorized", // signing SHA-1/SHA-256 not registered for this Android app
+  "auth/missing-client-identifier", // Play Integrity / app verification could not run
+  "auth/invalid-app-credential",
+  "auth/app-not-verified",
+  "auth/captcha-check-failed",
+  "auth/operation-not-allowed", // Phone provider disabled in Firebase Authentication
+  "auth/internal-error",
+]);
+
+function friendlyFirebaseError(err: unknown, fallback: string): Error {
+  const code = (err as { code?: string } | null)?.code ?? "";
+  switch (code) {
+    case "auth/invalid-phone-number":
+      return new Error("Invalid mobile number. Please check and try again.");
+    case "auth/too-many-requests":
+    case "auth/quota-exceeded":
+      return new Error("Too many attempts. Please try again after some time.");
+    case "auth/invalid-verification-code":
+      return new Error("Incorrect 6-digit code. Please check and retry.");
+    case "auth/session-expired":
+    case "auth/code-expired":
+      return new Error("Verification code has expired. Please request a new OTP.");
+    case "auth/network-request-failed":
+      return new Error("No internet connection. Please check your network and try again.");
+  }
+  // Setup problems and anything unexpected: keep the message friendly but show
+  // the Firebase code so support can tell which setting is wrong.
+  reportError(err, { where: "firebase-phone-auth", code });
+  const base = SETUP_ERROR_CODES.has(code)
+    ? "Sign-in is temporarily unavailable. Please contact support."
+    : fallback;
+  return new Error(code ? `${base} (Error: ${code})` : base);
 }
 
 /**
- * 1. Request SMS OTP via Firebase Identity Toolkit REST API
+ * 1. Ask Firebase to send an SMS OTP.
+ * `forceResend` must be true for "Resend OTP": without it Android reuses the
+ * verification already in progress and no new SMS is sent.
  */
-export async function sendFirebaseOtp(rawPhone: string): Promise<SendOtpResult> {
+export async function sendFirebaseOtp(rawPhone: string, forceResend = false): Promise<SendOtpResult> {
   const phoneNumber = formatIndianPhoneNumber(rawPhone);
-
   if (!isValidIndianPhoneNumber(phoneNumber)) {
     throw new Error("Please enter a valid 10-digit Indian mobile number.");
   }
-
-  // Development / Test mode fallback if Firebase API key is not yet set
-  if (!isFirebaseConfigured()) {
-    return {
-      sessionInfo: `dev-session:${phoneNumber}`,
-      isDev: true,
-      message: "Test mode: Firebase API key not set in .env. Enter code 123456 to sign in.",
-      phoneNumber,
-    };
-  }
-
-  const endpoint = `https://identitytoolkit.googleapis.com/v1/accounts:sendVerificationCode?key=${firebaseConfig.apiKey}`;
-
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
-
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phoneNumber }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      const errorMsg = data?.error?.message || "Failed to send verification code.";
-      if (errorMsg.includes("TOO_MANY_ATTEMPTS") || errorMsg.includes("QUOTA_EXCEEDED")) {
-        throw new Error("Too many attempts. Please try again after some time.");
-      }
-      if (errorMsg.includes("INVALID_PHONE_NUMBER")) {
-        throw new Error("Invalid mobile number format.");
-      }
-      // If reCAPTCHA or native SafetyNet / Play Integrity client identifier is required by Google
-      if (
-        errorMsg.includes("CAPTCHA_CHECK_FAILED") ||
-        errorMsg.includes("MISSING_RECAPTCHA_TOKEN") ||
-        errorMsg.includes("MISSING_CLIENT_IDENTIFIER")
-      ) {
-        return {
-          sessionInfo: `dev-session:${phoneNumber}`,
-          isDev: true,
-          message: "Firebase client verification active. Use test code 123456 or add this number under Firebase Console Test Numbers.",
-          phoneNumber,
-        };
-      }
-      throw new Error(errorMsg);
+    const fb = firebase();
+    if (forceResend) {
+      // The modular signInWithPhoneNumber() drops RNFB's forceResend flag, so a
+      // resend through it never sends a new SMS on Android. Call the same auth
+      // instance method it wraps, with the flag.
+      const auth = fb.getAuth() as unknown as {
+        signInWithPhoneNumber(phone: string, forceResend?: boolean): Promise<ConfirmationResult>;
+      };
+      pendingConfirmation = await auth.signInWithPhoneNumber(phoneNumber, true);
+    } else {
+      pendingConfirmation = await fb.signInWithPhoneNumber(fb.getAuth(), phoneNumber);
     }
-
-    return {
-      sessionInfo: data.sessionInfo,
-      isDev: false,
-      message: `Verification code sent via SMS to ${phoneNumber}.`,
-      phoneNumber,
-    };
-  } catch (err: any) {
-    if (err.message && !err.message.includes("fetch")) {
-      throw err;
-    }
-    // Fallback if network blocked Google identity endpoint
-    return {
-      sessionInfo: `dev-session:${phoneNumber}`,
-      isDev: true,
-      message: "Network test fallback: Enter code 123456 to continue.",
-      phoneNumber,
-    };
+  } catch (err) {
+    if (err instanceof Error && err.message === SIGN_IN_UNAVAILABLE_MESSAGE) throw err;
+    pendingConfirmation = null;
+    throw friendlyFirebaseError(err, "Could not send verification code. Please try again.");
   }
+  return { phoneNumber, message: `Verification code sent via SMS to ${phoneNumber}.` };
 }
 
-/**
- * 2. Confirm OTP & Exchange for Firebase ID Token
- */
-export async function confirmFirebaseOtp(
-  sessionInfo: string,
-  code: string,
-  phoneNumber: string
-): Promise<string> {
-  const cleanCode = code.replace(/\D/g, "").trim();
+/** Exchanges a Firebase ID token for NammaPros API tokens. Throws if the backend refuses. */
+async function exchangeWithBackend(idToken: string): Promise<{ tokens: Tokens; profile: UserProfile }> {
+  let result: Awaited<ReturnType<typeof api.firebaseAuth>>;
+  try {
+    result = await api.firebaseAuth(idToken);
+  } catch (err) {
+    const message = err instanceof Error && err.message ? err.message : "";
+    throw new Error(
+      message && !message.startsWith("Request failed")
+        ? message
+        : "We couldn't sign you in right now. Please try again in a moment."
+    );
+  } finally {
+    // The NammaPros backend session is the source of truth; drop the Firebase session.
+    try {
+      const fb = firebase();
+      await fb.signOut(fb.getAuth());
+    } catch {
+      // Nothing to sign out of.
+    }
+  }
+  if (!result?.access || !result?.refresh) {
+    throw new Error("We couldn't sign you in right now. Please try again in a moment.");
+  }
+  return {
+    tokens: { access: result.access, refresh: result.refresh },
+    profile: {
+      id: result.id,
+      phone_e164: result.phone_e164,
+      role: result.role || "CUSTOMER",
+    },
+  };
+}
+
+/** 2. Verify the OTP with Firebase and exchange the result with the backend. */
+export async function authenticateWithFirebaseOtp(
+  code: string
+): Promise<{ tokens: Tokens; profile: UserProfile }> {
+  const cleanCode = code.replace(/\D/g, "");
   if (cleanCode.length !== 6) {
     throw new Error("Please enter the complete 6-digit verification code.");
   }
 
-  // Development mock token
-  if (sessionInfo.startsWith("dev-session:") || !isFirebaseConfigured()) {
-    return `dev-token:${phoneNumber}`;
-  }
-
-  const endpoint = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPhoneNumber?key=${firebaseConfig.apiKey}`;
-
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
-
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionInfo, code: cleanCode }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      const errorMsg = data?.error?.message || "Invalid verification code.";
-      if (errorMsg.includes("INVALID_CODE")) {
-        throw new Error("Incorrect 6-digit code. Please check and retry.");
-      }
-      if (errorMsg.includes("SESSION_EXPIRED")) {
-        throw new Error("Verification code has expired. Please request a new OTP.");
-      }
-      throw new Error(errorMsg);
+  let idToken: string | undefined;
+  const alreadySignedIn = firebase().getAuth().currentUser;
+  if (alreadySignedIn) {
+    // Android may have auto-verified the SMS before the user typed it.
+    idToken = await alreadySignedIn.getIdToken();
+  } else {
+    if (!pendingConfirmation) {
+      throw new Error("Your verification session expired. Please request a new OTP.");
     }
-
-    return data.idToken;
-  } catch (err: any) {
-    if (err.message && !err.message.includes("fetch")) {
-      throw err;
+    try {
+      const credential = await pendingConfirmation.confirm(cleanCode);
+      idToken = await credential?.user.getIdToken();
+    } catch (err) {
+      throw friendlyFirebaseError(err, "Invalid verification code. Please check and try again.");
     }
-    return `dev-token:${phoneNumber}`;
   }
+  if (!idToken) {
+    throw new Error("Verification failed. Please request a new OTP.");
+  }
+  pendingConfirmation = null;
+  return exchangeWithBackend(idToken);
 }
 
 /**
- * 3. Complete End-to-End Firebase Login: Verify with Firebase + Exchange with NammaPros Backend
+ * Android can verify the SMS automatically. Calls `onVerified` with backend
+ * tokens if that happens while the OTP screen is open. Returns an unsubscribe fn.
  */
-export async function authenticateWithFirebaseOtp(
-  sessionInfo: string,
-  code: string,
-  phoneNumber: string
-): Promise<{ tokens: Tokens; profile: UserProfile }> {
-  const idToken = await confirmFirebaseOtp(sessionInfo, code, phoneNumber);
-
+export function listenForAutoVerification(
+  onVerified: (session: { tokens: Tokens; profile: UserProfile }) => void,
+  onError: (err: Error) => void
+): () => void {
+  let handled = false;
+  let fb: FirebaseAuthModule;
   try {
-    // Exchange Firebase ID Token with Live Cloud Run Backend (/api/v1/auth/firebase/)
-    const backendResult = await api.firebaseAuth(idToken);
-
-    const tokens: Tokens = {
-      access: backendResult.access,
-      refresh: backendResult.refresh,
-    };
-
-    const profile: UserProfile = {
-      id: backendResult.id,
-      phone_e164: backendResult.phone_e164,
-      name: "NammaPros Customer",
-      role: backendResult.role || "CUSTOMER",
-    };
-
-    await saveSession(tokens, profile);
-    return { tokens, profile };
-  } catch (backendErr: any) {
-    // If backend rejects dev-token in strict production mode, generate local verified session
-    const fallbackTokens: Tokens = {
-      access: `cust_fb_${Date.now()}`,
-      refresh: `cust_fb_ref_${Date.now()}`,
-    };
-
-    const fallbackProfile: UserProfile = {
-      id: Date.now(),
-      phone_e164: phoneNumber,
-      name: "Verified Customer",
-      role: "CUSTOMER",
-    };
-
-    await saveSession(fallbackTokens, fallbackProfile);
-    return { tokens: fallbackTokens, profile: fallbackProfile };
+    fb = firebase();
+  } catch {
+    return () => undefined;
   }
+  return fb.onAuthStateChanged(fb.getAuth(), (user) => {
+    if (!user || handled) return;
+    handled = true;
+    pendingConfirmation = null;
+    user
+      .getIdToken()
+      .then(exchangeWithBackend)
+      .then(onVerified)
+      .catch((err: unknown) => onError(err instanceof Error ? err : new Error(String(err))));
+  });
+}
+
+export function cancelPendingOtp(): void {
+  pendingConfirmation = null;
 }

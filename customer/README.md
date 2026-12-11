@@ -1,89 +1,77 @@
-# NammaPros Customer Mobile App (React Native / Expo)
+# NammaPros Customer App (React Native / Expo)
 
-The official customer mobile app for **NammaPros**, built with React Native and Expo, styled with the exact premium brand aesthetics and design language of the NammaPros customer website.
+Customer app for booking NammaPros home services in Chennai and Coimbatore. It uses the
+same live backend as nammapros.com (`dineshjadeja08/nmpro`, `services/api`).
 
-## 🚀 Live Backend Integration
+- **API**: `https://nammapros-api-production-177323361322.asia-southeast1.run.app`
+  (set by `EXPO_PUBLIC_API_BASE_URL` / `app.json → extra.apiBaseUrl`). Release builds
+  always use it; the backend switcher in Account exists only in development builds.
 
-The mobile app connects directly to the live Google Cloud Run production backend:
+## How the main flows work
 
-- **Primary Cloud Run API**: `https://nammapros-api-production-177323361322.asia-southeast1.run.app`
-- **Secondary Cloud Run API**: `https://nammapros-api-production-xlexcj72qa-as.a.run.app`
+| Flow | Backend endpoints |
+| --- | --- |
+| Sign in | Native Firebase phone OTP (`@react-native-firebase/auth`) → `POST /auth/firebase/` (CSRF-protected) → bearer access/refresh tokens. Refresh: `POST /auth/refresh/` (rotating, single-flight). |
+| Addresses | `GET/POST /customers/addresses/` |
+| Checkout | `GET /availability/slots/` → `POST /serviceability/check/` → `POST /checkout/holds/` → `POST /checkout/quote/` → `POST /bookings/` (Idempotency-Key) |
+| Payment | When the quote is `PREPAID`/`ADVANCE`, the booking is `AWAITING_PAYMENT`: `POST /bookings/{id}/payment-order/` → Razorpay Checkout (WebView) → `POST /bookings/{id}/payment-verify/`. The Razorpay webhook also settles payments server-side. `PAY_AT_VISIT` bookings are confirmed immediately. |
+| Bookings | `GET /bookings/`, `GET /bookings/{id}/`, `POST /bookings/{id}/cancel/`, `POST /bookings/{id}/review/` |
+| Delete account | `POST /account/data-requests/` (in app: Account → Delete account) |
 
-You can toggle between both backends, enter custom URLs, or test live latency directly inside the **Account > Live Cloud Run Backend** screen.
+The app never shows invented data: if a request fails, the user sees an error and can retry.
 
----
+## Development
 
-## 🎨 Design & Feature Highlights
+Phone sign-in, Razorpay and Sentry use native modules, so the app runs in a
+**development build**, not Expo Go.
 
-1. **Brand Aesthetics Matching Customer Web Site**:
-   - **Color Palette**: NammaPros Signature Burgundy (`#800020`), Deep Burgundy (`#5e0017`), Blush Rose Soft Tint (`#f5ebe8`), Ink Charcoal (`#1C1917`), Warm Canvas (`#FBF8F5`), and Gold Highlights (`#C8A35B`).
-   - Clean, high-density typography with bold headers and soft rounded cards (`8px` / `12px` border radius).
-
-2. **Core Navigation (4 Tabs)**:
-   - 🏠 **Home**:
-     - Split Hero with verified technician badge, upfront pricing pledge, and rating badge.
-     - 3-Column Category Grid matching web: Deep Cleaning, Handyman, Appliance Services (taps to open appliance sheet), Water Tank Cleaning, Mosquito Net, Sofa Repair.
-     - Horizontal Spotlight Promo Banners for seasonal campaigns.
-     - Most Booked Services with direct cart steppers.
-     - Real customer reviews from verified visits.
-   - 🛠️ **Services**:
-     - Instant search input bar across all service titles, descriptions, and categories.
-     - Horizontal category filter pills (All, AC, Washing Machine, Refrigerator, TV, Geyser, Water Purifier, Tank Cleaning, etc.).
-     - Live service availability counter and quick reset.
-   - 📅 **Bookings**:
-     - Upcoming & Past visits toggle.
-     - Real-time status badges: `SCHEDULED`, `ASSIGNED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`.
-     - Scheduled slot date & time display.
-     - Start OTP Code (share with technician upon arrival).
-     - Assigned Technician profile card with photo, rating, completed jobs, and direct Call button.
-     - Cancel visit and review actions.
-   - 👤 **Account**:
-     - Profile card with phone and verification status.
-     - Live Cloud Run backend switcher with live ping test in milliseconds.
-     - City & Zone switcher (Chennai, Bengaluru, Coimbatore, Madurai, Hyderabad).
-     - Notification preference switches (WhatsApp & SMS).
-     - Referral program: Share code `NAMP200` to earn ₹200 credits.
-     - Customer support helpline and email shortcuts.
-
-3. **Booking & Slot-First Checkout**:
-   - Floating cart bar showing item count, total price, and "View Cart".
-   - Slot Picker with day tabs (Today, Tomorrow, Day after) and time intervals (Morning 9-12, Afternoon 1-4, Evening 5-8).
-   - Address picker and inline editor.
-   - Coupon discount code validation (`WELCOME50`, `ACSUMMER`).
-   - Bill breakdown (Item total, GST taxes, coupon discounts, net payable).
-   - Pay on Visit (Cash / UPI / Card) or Online pre-payment choices.
-   - Instant booking confirmation with reference code and direct transition to Bookings tracking tab.
-
----
-
-## 💻 Running the App
-
-### Prerequisites
-- Node.js 18+ (tested on Node v22)
-- npm 10+
-- Expo CLI
-
-### 1. Install Dependencies
 ```bash
-cd mobile/nmpro-customer
 npm install
+npx eas build --profile development --platform android   # once, install on device
+npx expo start --dev-client
 ```
 
-### 2. Start the Development Server
+Firebase test phone numbers (Firebase Console → Authentication → Sign-in method → Phone)
+are the way to sign in during QA without real SMS.
+
+Checks (also run in CI):
+
 ```bash
-npx expo start
+npm run typecheck
+npm run lint
+npm test
 ```
 
-- Press **`w`** to open in web browser.
-- Press **`a`** to open on connected Android device / emulator.
-- Press **`i`** to open on iOS simulator.
-- Scan the QR code with **Expo Go** on your physical iPhone or Android device!
+## Configuration
 
-### 3. Build Production Native Apps
+| Setting | Where |
+| --- | --- |
+| API URL | `.env` `EXPO_PUBLIC_API_BASE_URL` |
+| Crash reporting | `EXPO_PUBLIC_SENTRY_DSN` (EAS env var for production builds). Empty = disabled. |
+| Support phone / WhatsApp / email | `app.json → extra.support` |
+| Privacy, terms, cancellation, account-deletion URLs | `app.json → extra.legal` |
+| Android build number | Managed by EAS (`appVersionSource: remote`, `autoIncrement` on production) |
+
+## Release checklist (things outside this repo)
+
+1. **Firebase**: add the SHA-1 and SHA-256 of the Play app-signing key and the upload key to the
+   Android app in Firebase (Project settings) and enable the Play Integrity API, or phone OTP fails
+   on real devices.
+2. **Firebase API key**: in Google Cloud Console → Credentials, restrict the Android key to package
+   `com.nammapros.customer` + the signing SHA-1s, and to the Identity Toolkit API.
+3. **iOS** (if shipping iOS): add `GoogleService-Info.plist`, set `ios.googleServicesFile` in
+   `app.json`, upload an APNs key to Firebase, and add iOS submit config to `eas.json`.
+4. **Razorpay** must be enabled on the backend (`RAZORPAY_ENABLED`) for prepaid/advance services.
+5. **Sentry**: create a project and set `EXPO_PUBLIC_SENTRY_DSN` (and `SENTRY_AUTH_TOKEN`,
+   `SENTRY_ORG`, `SENTRY_PROJECT` to upload source maps; then remove `SENTRY_DISABLE_AUTO_UPLOAD`).
+6. **Play Console**: privacy policy URL = `extra.legal.privacyPolicyUrl`; account deletion URL =
+   `extra.legal.accountDeletionUrl`; complete the Data safety form (phone number, address, payment
+   info via Razorpay, crash logs).
+7. Confirm the support phone/WhatsApp number in `app.json → extra.support`.
+
+## Production build
+
 ```bash
-# Android APK / AAB
-npx eas build --platform android
-
-# iOS IPA
-npx eas build --platform ios
+npx eas build --profile production --platform android
+npx eas submit --profile production --platform android
 ```

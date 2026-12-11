@@ -14,24 +14,60 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.nammapros.customer"
+      "bundleIdentifier": "com.nammapros.customer",
+      "buildNumber": "1"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#800020",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.nammapros.customer",
+      "versionCode": 1,
       "googleServicesFile": "./google-services.json"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
+    "plugins": [
+      "@react-native-firebase/app",
+      "@react-native-firebase/auth",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true
+          },
+          "ios": {
+            "useFrameworks": "static"
+          }
+        }
+      ],
+      "@sentry/react-native",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "NammaPros uses your location to find your address and check that we serve your area."
+        }
+      ]
+    ],
     "extra": {
       "apiBaseUrl": "https://nammapros-api-production-177323361322.asia-southeast1.run.app",
       "fallbackApiBaseUrl": "https://nammapros-api-production-xlexcj72qa-as.a.run.app",
+      "support": {
+        "phone": "+917676076361",
+        "whatsapp": "917676076361",
+        "email": "support@nammapros.com"
+      },
+      "legal": {
+        "privacyPolicyUrl": "https://nammapros.com/privacy-policy",
+        "termsUrl": "https://nammapros.com/terms",
+        "cancellationPolicyUrl": "https://nammapros.com/cancellation-policy",
+        "accountDeletionUrl": "https://nammapros.com/account"
+      },
       "eas": {
         "projectId": "999d1da0-2008-479c-b03e-86fd1ab62053"
       }
