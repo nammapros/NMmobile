@@ -121,7 +121,34 @@ describe("token refresh", () => {
     expect(mod.getCurrentTokens()).toEqual({ access: "new", refresh: "ref-2" });
   });
 
-  it("signs out and notifies when refresh fails", async () => {
+  it.each([
+    ["the connection drops", () => Promise.reject(new TypeError("Network request failed"))],
+    ["the server has an error", async () => jsonResponse(500, {})],
+    ["the server is unavailable", async () => jsonResponse(503, {})],
+    ["the server is rate limiting", async () => jsonResponse(429, {})],
+  ])("stays signed in when %s during refresh, then recovers", async (_name, refreshReply) => {
+    await signIn("old", "ref-1");
+    const listener = jest.fn();
+    mod.onSessionExpired(listener);
+    let reply: () => Promise<unknown> = refreshReply;
+    fetchMock.mockImplementation(async (url: string, init: { headers?: Record<string, string> }) => {
+      if (url.endsWith("/auth/refresh/")) return reply();
+      return init.headers?.Authorization === "Bearer new"
+        ? jsonResponse(200, { count: 0, results: [] })
+        : jsonResponse(401, { detail: "expired" });
+    });
+
+    await expect(mod.api.bookings()).rejects.toMatchObject({ code: "NETWORK_ERROR" });
+    expect(listener).not.toHaveBeenCalled();
+    expect(mod.getCurrentTokens()).toEqual({ access: "old", refresh: "ref-1" });
+    expect(store["nmpro.customer.tokens"]).toContain("ref-1");
+
+    reply = async () => jsonResponse(200, { access: "new", refresh: "ref-2" });
+    await expect(mod.api.bookings()).resolves.toMatchObject({ count: 0 });
+    expect(mod.getCurrentTokens()).toEqual({ access: "new", refresh: "ref-2" });
+  });
+
+  it("signs out and notifies when the server rejects the refresh token", async () => {
     await signIn();
     const listener = jest.fn();
     mod.onSessionExpired(listener);

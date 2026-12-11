@@ -266,7 +266,16 @@ async function request<T>(
   clearTimeout(timeoutId);
 
   if (response.status === 401 && currentTokens?.refresh && !opts.retriedAuth) {
-    if (await tryRefreshToken()) {
+    const outcome = await tryRefreshToken();
+    if (outcome === "unreachable") {
+      // The login is still valid; we just couldn't renew it. Keep the customer signed in.
+      throw new ApiError(
+        "Couldn't reach NammaPros. Please check your connection and try again.",
+        0,
+        "NETWORK_ERROR"
+      );
+    }
+    if (outcome === "renewed") {
       return request<T>(path, method, body, customHeaders, { ...opts, retriedAuth: true });
     }
     await expireSession();
@@ -295,10 +304,15 @@ async function request<T>(
   return (await response.json()) as T;
 }
 
-let refreshInFlight: Promise<boolean> | null = null;
+/** "rejected" means the server refused the refresh token; only that signs the customer out. */
+type RefreshOutcome = "renewed" | "rejected" | "unreachable";
+
+const REFRESH_TIMEOUT_MS = 15000;
+
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
 
 /** Single-flight: the backend revokes a refresh token once used, so parallel refreshes must share one call. */
-function tryRefreshToken(): Promise<boolean> {
+function tryRefreshToken(): Promise<RefreshOutcome> {
   if (!refreshInFlight) {
     refreshInFlight = doRefreshToken().finally(() => {
       refreshInFlight = null;
@@ -307,23 +321,31 @@ function tryRefreshToken(): Promise<boolean> {
   return refreshInFlight;
 }
 
-async function doRefreshToken(): Promise<boolean> {
-  if (!currentTokens?.refresh) return false;
+async function doRefreshToken(): Promise<RefreshOutcome> {
+  if (!currentTokens?.refresh) return "rejected";
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REFRESH_TIMEOUT_MS);
   try {
     const res = await fetch(`${currentApiBase}/api/v1/auth/refresh/`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-NMPRO-Client": "customer-app" },
       credentials: "omit",
+      signal: controller.signal,
       body: JSON.stringify({ refresh: currentTokens.refresh }),
     });
-    if (!res.ok) return false;
+    // 401: expired, revoked or inactive account. 400: malformed token.
+    if (res.status === 401 || res.status === 400) return "rejected";
+    // Anything else (5xx, rate limit, gateway error) says nothing about the login itself.
+    if (!res.ok) return "unreachable";
     const data = await res.json();
-    if (!data.access) return false;
+    if (!data.access) return "unreachable";
     currentTokens = { access: data.access, refresh: data.refresh || currentTokens.refresh };
     await setStoredItem(TOKENS_STORAGE_KEY, JSON.stringify(currentTokens));
-    return true;
+    return "renewed";
   } catch {
-    return false;
+    return "unreachable";
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
