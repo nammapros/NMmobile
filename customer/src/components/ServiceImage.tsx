@@ -5,13 +5,12 @@ import type { Service } from "../types";
 
 interface ServiceImageProps {
   service: Service;
-  variant?: "list" | "popup";
   style: ImageProps["style"];
   resizeMode?: ImageProps["resizeMode"];
 }
 
-export function ServiceImage({ service, variant = "list", style, resizeMode = "cover" }: ServiceImageProps) {
-  const source = getServiceImage(service, variant);
+export function ServiceImage({ service, style, resizeMode = "cover" }: ServiceImageProps) {
+  const source = getServiceImage(service);
   const fallback = getBundledServiceImage(service);
   const uri = typeof source === "object" && source !== null && "uri" in source ? source.uri : undefined;
   const [loadedUri, setLoadedUri] = useState<string | undefined>();

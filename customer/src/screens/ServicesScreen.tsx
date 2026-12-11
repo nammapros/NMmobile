@@ -1,7 +1,9 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  BackHandler,
+  Share,
   FlatList,
   Image,
   Modal,
@@ -23,9 +25,11 @@ import {
 import { formatInr, ServiceCard } from "../components/ServiceCard";
 import { ServiceImage } from "../components/ServiceImage";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
 import type { Service } from "../types";
+import { searchServices } from "../utils/search";
 
 export type GroupKey = "service" | "repair" | "install";
 
@@ -67,56 +71,42 @@ export function groupServices(
     .filter((g) => g.services.length > 0);
 }
 
-function matchesCategory(s: Service, targetSlug: string): boolean {
-  const target = targetSlug.toLowerCase().trim();
-  const cat = (s.category || "").toLowerCase().trim();
-  const slug = (s.slug || "").toLowerCase().trim();
-  if (target === "all") return true;
+/** Categories shown together under one combined tile. */
+const CATEGORY_GROUPS: Record<string, string[]> = {
+  appliances: [
+    "washing-machine",
+    "refrigerator",
+    "tv",
+    "geyser",
+    "microwave-oven",
+    "dishwasher",
+    "chimney",
+    "water-purifier",
+    "cctv",
+  ],
+  cleaning: ["full-house-cleaning", "kitchen-cleaning", "bathroom-cleaning", "cleaning"],
+};
+CATEGORY_GROUPS["appliance-services"] = CATEGORY_GROUPS.appliances;
+CATEGORY_GROUPS["deep-cleaning"] = CATEGORY_GROUPS.cleaning;
 
-  if (target === "ac" || target === "air-conditioning") {
-    return (
-      cat === "ac" ||
-      cat === "air-conditioning" ||
-      slug === "ac" ||
-      slug.startsWith("ac-") ||
-      slug.includes("-ac-") ||
-      slug.endsWith("-ac") ||
-      slug.includes("foam-jet") ||
-      slug.includes("general-ac")
-    );
-  }
+/** Other names the app uses for a backend category slug. */
+const CATEGORY_ALIASES: Record<string, string> = {
+  "air-conditioning": "ac",
+  "sofa-repair": "sofa",
+};
 
-  if (target === "appliances" || target === "appliance-services") {
-    return [
-      "washing-machine",
-      "refrigerator",
-      "tv",
-      "geyser",
-      "microwave-oven",
-      "dishwasher",
-      "chimney",
-      "water-purifier",
-      "cctv",
-    ].some((c) => cat === c || slug.startsWith(c));
-  }
-
-  if (target === "cleaning" || target === "deep-cleaning") {
-    return [
-      "full-house-cleaning",
-      "kitchen-cleaning",
-      "bathroom-cleaning",
-      "cleaning",
-    ].some((c) => cat === c || slug.startsWith(c));
-  }
-
-  return (
-    cat === target ||
-    cat.replace(/-/g, "") === target.replace(/-/g, "") ||
-    slug === target ||
-    slug.startsWith(`${target}-`) ||
-    slug.includes(`-${target}-`) ||
-    slug.endsWith(`-${target}`)
-  );
+/**
+ * A service belongs to a category only by its backend category, never by words
+ * in its slug: slugs such as "carpenter-window-curtain-window-ac-frame-installation"
+ * or an electrician's "tv-installation" would otherwise appear under AC or TV.
+ */
+export function matchesCategory(s: Service, targetSlug: string): boolean {
+  const raw = targetSlug.toLowerCase().trim();
+  if (raw === "all") return true;
+  const target = CATEGORY_ALIASES[raw] ?? raw;
+  const cat = (CATEGORY_ALIASES[(s.category || "").toLowerCase().trim()] ?? (s.category || "")).toLowerCase().trim();
+  const group = CATEGORY_GROUPS[target];
+  return group ? group.includes(cat) : cat === target;
 }
 
 interface CategoryMeta {
@@ -193,18 +183,8 @@ const ALL_CATEGORIES: CategoryMeta[] = [
   },
 ];
 
-const TRENDING_SEARCHES = [
-  { label: "Foam Jet AC", query: "foam jet", icon: "snow-outline" },
-  { label: "Water Tank Clean", query: "tank", icon: "water-outline" },
-  { label: "Washing Machine", query: "washing machine", icon: "refresh-outline" },
-  { label: "Switchboard & MCB", query: "electrician", icon: "flash-outline" },
-  { label: "Tap & Pipe Leak", query: "plumber", icon: "construct-outline" },
-  { label: "Sofa Deep Clean", query: "sofa", icon: "color-wand-outline" },
-  { label: "Mosquito Net Fit", query: "mosquito", icon: "grid-outline" },
-  { label: "Full House Clean", query: "cleaning", icon: "sparkles-outline" },
-];
-
 export function ServicesScreen() {
+  const insets = useSafeAreaInsets();
   const {
     catalog,
     catalogError,
@@ -219,6 +199,8 @@ export function ServicesScreen() {
     cartItemCount,
     cartTotalPaise,
     setIsCartOpen,
+    activeTab,
+    goBack,
   } = useApp();
 
   const [isSearchActive, setIsSearchActive] = useState(false);
@@ -265,24 +247,15 @@ export function ServicesScreen() {
 
   // Filtered Services for the selected category
   const filteredServices = useMemo(() => {
-    let list = services.filter((s) => s.is_active !== false);
+    const active = services.filter((s) => s.is_active !== false);
+
+    // A search looks across every service, whichever category was open.
+    if (debouncedQuery.trim()) return searchServices(active, debouncedQuery);
 
     if (selectedCategorySlug && selectedCategorySlug !== "all") {
-      list = list.filter((s) => matchesCategory(s, selectedCategorySlug));
+      return active.filter((s) => matchesCategory(s, selectedCategorySlug));
     }
-
-    const query = debouncedQuery.trim().toLowerCase();
-    if (query) {
-      list = list.filter(
-        (s) =>
-          s.name?.toLowerCase().includes(query) ||
-          s.summary?.toLowerCase().includes(query) ||
-          s.description?.toLowerCase().includes(query) ||
-          s.category_name?.toLowerCase().includes(query)
-      );
-    }
-
-    return list;
+    return active;
   }, [services, selectedCategorySlug, debouncedQuery]);
 
   const generalCategoryService = useMemo(() => {
@@ -308,8 +281,8 @@ export function ServicesScreen() {
     return groupServices(selectedCategorySlug, filteredServices);
   }, [selectedCategorySlug, filteredServices]);
 
+  // No separate text-tab row: the "What service do you need?" tiles jump to sections.
   const detailRows = useMemo<DetailRow[]>(() => [
-    { kind: "tabs" },
     ...groups.flatMap((group): DetailRow[] => [
       { kind: "header", group },
       ...group.services.map((service): DetailRow => ({ kind: "service", service, groupKey: group.key })),
@@ -330,18 +303,35 @@ export function ServicesScreen() {
     setLocalSearch("");
   };
 
+  const handleShare = () => {
+    const name = selectedCategorySlug && currentCategory ? currentCategory.label : "home services";
+    Share.share({
+      message: `Book ${name} with NammaPros: https://nammapros.com/services`,
+    }).catch(() => undefined);
+  };
+
   const handleBack = () => {
     if (isSearchActive || localSearch.length > 0) {
       setIsSearchActive(false);
       setLocalSearch("");
       setSearchQuery("");
-    } else if (selectedCategorySlug) {
-      setSelectedCategorySlug(null);
-      setActiveTab("home");
     } else {
-      setActiveTab("home");
+      goBack();
     }
   };
+
+  // While searching, the Android back gesture clears the search first.
+  const searching = activeTab === "services" && (isSearchActive || localSearch.length > 0);
+  useEffect(() => {
+    if (!searching) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setIsSearchActive(false);
+      setLocalSearch("");
+      setSearchQuery("");
+      return true;
+    });
+    return () => sub.remove();
+  }, [searching, setSearchQuery]);
 
   const handleScrollToGroup = (key: GroupKey) => {
     const groupIndex = detailRows.findIndex((row) => row.kind === "header" && row.group.key === key);
@@ -349,7 +339,7 @@ export function ServicesScreen() {
     setActiveGroupKey(key);
     scrollRef.current?.scrollToIndex({
       index: groupIndex,
-      viewOffset: 54,
+      viewOffset: 0,
       animated: true,
     });
   };
@@ -369,24 +359,30 @@ export function ServicesScreen() {
           <Ionicons name="arrow-back" size={22} color={colors.ink} />
         </Pressable>
 
-        <Text style={styles.headerTitle}>
+        <Text style={styles.headerTitle} numberOfLines={1}>
           {selectedCategorySlug && currentCategory
             ? currentCategory.label
             : "All Services"}
         </Text>
 
-        <Pressable
-          onPress={() => setIsSearchActive((prev) => !prev)}
-          style={styles.headerBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Search"
-        >
-          <Ionicons
-            name={isSearchActive ? "close" : "search"}
-            size={20}
-            color={colors.ink}
-          />
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => setIsSearchActive((prev) => !prev)}
+            style={styles.headerCircleBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Search"
+          >
+            <Ionicons name={isSearchActive ? "close" : "search"} size={20} color={colors.ink} />
+          </Pressable>
+          <Pressable
+            onPress={handleShare}
+            style={styles.headerCircleBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Share"
+          >
+            <Ionicons name="share-social-outline" size={20} color={colors.ink} />
+          </Pressable>
+        </View>
       </View>
 
       {/* Expandable Search Input */}
@@ -395,11 +391,13 @@ export function ServicesScreen() {
           <View style={styles.searchBar}>
             <Ionicons name="search" size={17} color={colors.muted} />
             <TextInput
-              placeholder="Search services (e.g. Foam jet, inspection)…"
+              placeholder="Search for a service"
               placeholderTextColor={colors.subtle}
               value={localSearch}
               onChangeText={setLocalSearch}
               style={styles.searchInput}
+              returnKeyType="search"
+              autoCorrect={false}
               autoFocus
             />
             {Boolean(localSearch.length > 0) && (
@@ -416,69 +414,7 @@ export function ServicesScreen() {
         </View>
       )}
 
-      {/* ========================================================
-          MODE A: TRENDING SEARCHES & SUGGESTIONS (when search bar is focused)
-          ======================================================== */}
-      {Boolean(isSearchActive && !debouncedQuery) ? (
-        <ScrollView
-          style={styles.content}
-          contentContainerStyle={styles.suggestionsScrollContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Trending Searches Section */}
-          <View style={styles.suggestionsSection}>
-            <View style={styles.suggestionSectionHeader}>
-              <Ionicons name="flame" size={18} color={colors.primary} />
-              <Text style={styles.suggestionSectionTitle}>Trending Searches</Text>
-            </View>
-            <View style={styles.trendingChipsWrap}>
-              {TRENDING_SEARCHES.map((item, idx) => (
-                <Pressable
-                  key={idx}
-                  onPress={() => {
-                    setLocalSearch(item.query);
-                    setSearchQuery(item.query);
-                  }}
-                  style={styles.trendingChip}
-                  accessibilityRole="button"
-                  accessibilityLabel={item.label}
-                >
-                  <Ionicons name={item.icon as any} size={14} color={colors.primary} />
-                  <Text style={styles.trendingChipText}>{item.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-
-          {/* Quick Categories Section */}
-          <View style={styles.suggestionsSection}>
-            <Text style={styles.suggestionSectionTitle}>Browse Popular Categories</Text>
-            <View style={styles.suggestedCategoriesGrid}>
-              {ALL_CATEGORIES.slice(0, 6).map((cat) => (
-                <Pressable
-                  key={cat.slug}
-                  onPress={() => {
-                    handleSelectCategory(cat.slug);
-                    setIsSearchActive(false);
-                  }}
-                  style={styles.suggestedCategoryItem}
-                  accessibilityRole="button"
-                  accessibilityLabel={cat.label}
-                >
-                  <Image
-                    source={cat.icon}
-                    style={styles.suggestedCategoryImg}
-                    resizeMode="contain"
-                    fadeDuration={0}
-                  />
-                  <Text style={styles.suggestedCategoryText}>{cat.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        </ScrollView>
-      ) : Boolean(debouncedQuery) ? (
+      {Boolean(debouncedQuery) ? (
         /* ========================================================
            MODE SEARCH RESULTS: Flat matching results with spacing
            ======================================================== */
@@ -494,7 +430,7 @@ export function ServicesScreen() {
           renderItem={({ item }) => <ServiceCard service={item} />}
           ListHeaderComponent={<View style={styles.searchSummaryBar}>
             <Text style={styles.searchSummaryText}>
-              Found {filteredServices.length} {filteredServices.length === 1 ? "service" : "services"} for "{debouncedQuery}"
+              Found {filteredServices.length} {filteredServices.length === 1 ? "service" : "services"} for &ldquo;{debouncedQuery}&rdquo;
             </Text>
             <Pressable
               onPress={() => {
@@ -510,25 +446,11 @@ export function ServicesScreen() {
             <View style={styles.emptyBox}>
               <Ionicons name="search-outline" size={40} color={colors.subtle} />
               <Text style={styles.emptyTitle}>
-                No services found for "{debouncedQuery}"
+                No services found for &ldquo;{debouncedQuery}&rdquo;
               </Text>
               <Text style={styles.emptySub}>
-                Try checking the spelling or browse these popular suggestions:
+                Check the spelling or try a different word, like the appliance or the problem.
               </Text>
-              <View style={styles.emptySuggestionsWrap}>
-                {TRENDING_SEARCHES.slice(0, 4).map((s, idx) => (
-                  <Pressable
-                    key={idx}
-                    onPress={() => {
-                      setLocalSearch(s.query);
-                      setSearchQuery(s.query);
-                    }}
-                    style={styles.emptySuggestionChip}
-                  >
-                    <Text style={styles.emptySuggestionText}>{s.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
             </View>
           }
         />
@@ -577,7 +499,7 @@ export function ServicesScreen() {
           ref={scrollRef}
           data={detailRows}
           keyExtractor={(item) => item.kind === "tabs" ? "group-tabs" : item.kind === "header" ? `header-${item.group.key}` : `service-${item.service.id}`}
-          stickyHeaderIndices={groups.length > 1 ? [1] : undefined}
+          stickyHeaderIndices={undefined}
           showsVerticalScrollIndicator={false}
           style={styles.content}
           contentContainerStyle={styles.serviceListContent}
@@ -744,46 +666,35 @@ export function ServicesScreen() {
           ======================================================== */}
       {Boolean(selectedCategorySlug && !debouncedQuery && !isSearchActive) && (
         <View style={styles.floatingBottomWrap} pointerEvents="box-none">
-          {cartItemCount > 0 ? (
+          {groups.length > 1 && (
+            <Pressable
+              onPress={() => setMenuOpen(true)}
+              style={[styles.floatingMenuPill, cartItemCount > 0 && styles.floatingMenuPillAboveBar]}
+              accessibilityRole="button"
+              accessibilityLabel="Open section menu"
+            >
+              <Ionicons name="menu" size={20} color={colors.white} />
+              <Text style={styles.floatingMenuPillText}>Menu</Text>
+            </Pressable>
+          )}
+          {cartItemCount > 0 && (
             <View style={styles.bottomCartBar}>
-              {groups.length > 1 && (
-                <Pressable
-                  onPress={() => setMenuOpen(true)}
-                  style={styles.menuPill}
-                  accessibilityRole="button"
-                  accessibilityLabel="Open section menu"
-                >
-                  <Ionicons name="menu" size={16} color={colors.white} />
-                  <Text style={styles.menuPillText}>Menu</Text>
-                </Pressable>
-              )}
               <View style={styles.cartInfo}>
-                <Text style={styles.cartPriceText}>{formatInr(cartTotalPaise)}</Text>
                 <Text style={styles.cartCountText}>
-                  {cartItemCount === 1 ? "1 item" : `${cartItemCount} items`}
+                  {cartItemCount === 1 ? "1 item added" : `${cartItemCount} items added`}
                 </Text>
+                {cartTotalPaise > 0 && <Text style={styles.cartPriceText}>{formatInr(cartTotalPaise)}</Text>}
               </View>
               <Pressable
                 onPress={() => setIsCartOpen(true)}
                 style={styles.viewCartButton}
                 accessibilityRole="button"
-                accessibilityLabel="View Cart"
+                accessibilityLabel="View cart"
               >
-                <Text style={styles.viewCartButtonText}>View Cart</Text>
-                <Ionicons name="arrow-forward" size={15} color={colors.white} />
+                <Text style={styles.viewCartButtonText}>View cart</Text>
               </Pressable>
             </View>
-          ) : groups.length > 1 ? (
-            <Pressable
-              onPress={() => setMenuOpen(true)}
-              style={styles.floatingMenuPill}
-              accessibilityRole="button"
-              accessibilityLabel="Open section menu"
-            >
-              <Ionicons name="menu" size={18} color={colors.white} />
-              <Text style={styles.floatingMenuPillText}>Menu</Text>
-            </Pressable>
-          ) : null}
+          )}
         </View>
       )}
 
@@ -791,12 +702,14 @@ export function ServicesScreen() {
       <Modal
         visible={menuOpen}
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={() => setMenuOpen(false)}
       >
         <View style={styles.modalBackdrop}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
-          <View style={styles.sheetPanel}>
+          <View style={[styles.sheetPanel, { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.md }]}>
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>Choose a section</Text>
               <Pressable onPress={() => setMenuOpen(false)} hitSlop={12}>
@@ -819,11 +732,13 @@ export function ServicesScreen() {
                       pressed && { opacity: 0.7 },
                     ]}
                   >
-                    {tileService ? (
-                      <ServiceImage service={tileService} style={styles.sheetTileArt} />
-                    ) : (
-                      <Image source={currentCategory?.icon} style={styles.sheetTileArt} resizeMode="cover" />
-                    )}
+                    <View style={styles.sheetTileArt}>
+                      {tileService ? (
+                        <ServiceImage service={tileService} style={styles.sheetTileImg} />
+                      ) : (
+                        <Image source={currentCategory?.icon} style={styles.sheetTileImg} resizeMode="cover" />
+                      )}
+                    </View>
                     <Text numberOfLines={2} style={styles.sheetTileText}>
                       {group.label}
                     </Text>
@@ -846,13 +761,30 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: 10,
+    paddingVertical: spacing.sm,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderLight,
-    height: 52,
+    minHeight: 64,
+  },
+  headerActions: {
+    flexDirection: "row",
+    gap: spacing.sm,
+  },
+  headerCircleBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surface,
+  },
+  floatingMenuPillAboveBar: {
+    marginBottom: spacing.md,
   },
   headerBtn: {
     width: 36,
@@ -861,7 +793,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   headerTitle: {
-    fontSize: 16,
+    flex: 1,
+    fontSize: 20,
     fontWeight: "700",
     color: colors.ink,
   },
@@ -944,7 +877,7 @@ const styles = StyleSheet.create({
 
   // Category Hero
   serviceListContent: {
-    paddingBottom: 160,
+    paddingBottom: 190, // clears the floating Menu pill + cart bar
   },
   categoryHeroWrapper: {
     backgroundColor: colors.canvas,
@@ -1059,8 +992,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   groupHeaderTitle: {
-    fontSize: 18,
-    fontWeight: "800",
+    fontSize: 20,
+    fontWeight: "600",
     color: colors.ink,
     letterSpacing: -0.2,
   },
@@ -1097,73 +1030,6 @@ const styles = StyleSheet.create({
   },
 
   // Search Suggestions & Trending Styles
-  suggestionsScrollContent: {
-    padding: spacing.lg,
-    paddingBottom: 60,
-    gap: spacing.xl,
-  },
-  suggestionsSection: {
-    gap: spacing.md,
-  },
-  suggestionSectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  suggestionSectionTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: colors.ink,
-  },
-  trendingChipsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-  },
-  trendingChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    shadowColor: colors.ink,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  trendingChipText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.ink,
-  },
-  suggestedCategoriesGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.md,
-  },
-  suggestedCategoryItem: {
-    width: "30%",
-    backgroundColor: "transparent",
-    padding: spacing.xs,
-    alignItems: "center",
-    borderWidth: 0,
-    gap: 4,
-  },
-  suggestedCategoryImg: {
-    width: 48,
-    height: 48,
-  },
-  suggestedCategoryText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: colors.ink,
-    textAlign: "center",
-  },
   searchSummaryBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -1184,27 +1050,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
     color: colors.muted,
-  },
-  emptySuggestionsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
-    gap: spacing.sm,
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.md,
-  },
-  emptySuggestionChip: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-  },
-  emptySuggestionText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.primary,
   },
 
   // Needs section ("What service do you need?") from ps-mobile
@@ -1233,10 +1078,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   needsTileArt: {
-    width: "100%",
+    width: "58%",
     aspectRatio: 1,
     borderRadius: radii.md,
-    backgroundColor: "#F4EBE3",
+    backgroundColor: colors.surface,
     overflow: "hidden",
     borderWidth: 1,
     borderColor: "#EADFD6",
@@ -1246,7 +1091,7 @@ const styles = StyleSheet.create({
     height: "100%",
   },
   needsTileText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "600",
     color: colors.ink,
     textAlign: "center",
@@ -1258,27 +1103,27 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: Platform.OS === "ios" ? 24 : 16,
+    bottom: 0,
     alignItems: "center",
-    paddingHorizontal: spacing.md,
   },
   floatingMenuPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    gap: 8,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    marginBottom: Platform.OS === "ios" ? 24 : 16,
     borderRadius: radii.pill,
     backgroundColor: colors.ink,
     shadowColor: colors.ink,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
-    shadowRadius: 6,
+    shadowRadius: 8,
     elevation: 6,
   },
   floatingMenuPillText: {
     color: colors.white,
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: "700",
   },
   bottomCartBar: {
@@ -1287,17 +1132,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    shadowColor: colors.ink,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 8,
-    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
+    gap: spacing.md,
   },
   menuPill: {
     flexDirection: "row",
@@ -1318,27 +1157,28 @@ const styles = StyleSheet.create({
     paddingLeft: 4,
   },
   cartPriceText: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: colors.ink,
+    fontSize: 13,
+    fontWeight: "500",
+    color: colors.muted,
+    marginTop: 2,
   },
   cartCountText: {
-    fontSize: 11,
-    color: colors.muted,
-    fontWeight: "500",
+    fontSize: 16,
+    color: colors.ink,
+    fontWeight: "600",
   },
   viewCartButton: {
-    flexDirection: "row",
+    minWidth: 160,
+    height: 50,
     alignItems: "center",
-    gap: 4,
+    justifyContent: "center",
     backgroundColor: colors.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: spacing.xl,
     borderRadius: radii.md,
   },
   viewCartButtonText: {
     color: colors.white,
-    fontSize: 13,
+    fontSize: 16,
     fontWeight: "700",
   },
 
@@ -1381,15 +1221,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   sheetTileArt: {
-    width: "100%",
+    width: "66%",
     aspectRatio: 1,
     borderRadius: radii.md,
-    backgroundColor: "#F4EBE3",
+    overflow: "hidden",
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: "#EADFD6",
   },
+  sheetTileImg: {
+    width: "100%",
+    height: "100%",
+  },
   sheetTileText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "600",
     color: colors.ink,
     textAlign: "center",

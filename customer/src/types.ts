@@ -183,7 +183,6 @@ export interface Booking {
   reference: string;
   status: "REQUESTED" | "ASSIGNED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED" | string;
   payment_status: "PENDING" | "PAID" | "FAILED" | "PARTIALLY_PAID" | string;
-  payment_attempt_unresolved?: boolean;
   service: string;
   package: string;
   service_name?: string;
@@ -218,8 +217,12 @@ export interface Booking {
   events?: BookingEvent[];
   can_cancel?: boolean;
   can_reschedule?: boolean;
+  can_review?: boolean;
   version?: number;
   created_at?: string;
+  payment_expires_at?: string | null;
+  payment_attempt_unresolved?: boolean;
+  items?: { service: string; package: string; package_id: string; quantity: number }[];
 }
 
 export interface PublicOffer {
@@ -247,4 +250,58 @@ export interface UserProfile {
   name?: string;
   email?: string;
   role?: string;
+}
+
+/** GET / PATCH /auth/me/ */
+export interface CustomerProfile {
+  id: number;
+  customer_code?: string;
+  phone_e164: string;
+  email: string;
+  full_name: string;
+  alternate_phone?: string;
+  preferred_language?: string;
+}
+
+/** Google Places suggestion returned by the backend's /location/autocomplete/. */
+export interface LocationSuggestion {
+  id: string;
+  description: string;
+  main_text: string;
+  secondary_text: string;
+}
+
+/** Address resolved by the backend's /location/geocode/ or /location/reverse-geocode/. */
+export interface ResolvedLocation {
+  formatted_address: string;
+  house_flat: string;
+  street: string;
+  locality: string;
+  city: string;
+  state: string;
+  postal_code: string;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+/** One customer review from /services/{id}/reviews/. */
+export interface ServiceReview {
+  id: string;
+  rating: number;
+  comment: string;
+  tags?: string[];
+  photo_url?: string | null;
+  customer_name: string;
+  area?: string;
+  technician_name?: string;
+  created_at: string;
+}
+
+/** Review summary + newest reviews for one service. */
+export interface ServiceReviewPage {
+  average_rating: number | null;
+  review_count: number;
+  count: number;
+  next: string | null;
+  results: ServiceReview[];
 }

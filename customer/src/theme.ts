@@ -17,7 +17,7 @@ export const colors = {
   muted: "#78716C",          // Warm muted gray
   subtle: "#A8A29E",         // Placeholder / light gray
 
-  canvas: "#FBF8F5",         // Background canvas
+  canvas: "#FFFFFF",         // Page background (white)
   canvasWarm: "#F4EFE9",     // Section backgrounds
   surface: "#FFFFFF",        // Card & modal background
   surfaceElevated: "#FFFFFF",

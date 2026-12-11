@@ -10,6 +10,7 @@ on:
     branches: [ main ]
     paths:
       - 'customer/**'
+      - '.github/workflows/build-customer.yml'
 
 jobs:
   verify:
@@ -34,7 +35,16 @@ jobs:
         run: npm ci
 
       - name: TypeScript type-check
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
-      - name: Export web bundle test
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test -- --ci
+
+      - name: Export Android bundle
+        run: npx expo export --platform android --output-dir dist-android
+
+      - name: Export web bundle
         run: npx expo export --platform web

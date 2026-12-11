@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useState } from "react";
 import {
   Alert,
@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
+import { SUPPORT } from "../config";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
 
@@ -24,7 +25,7 @@ const FAQS = [
   },
   {
     q: "What payment options are accepted?",
-    a: "We support UPI (Google Pay, PhonePe, Paytm, BHIM), Net Banking, and Pay after service via UPI QR code.",
+    a: "Depending on the service, you pay online at booking (UPI, cards, net banking via Razorpay), pay an advance online, or pay after the service. The checkout shows which applies before you confirm.",
   },
   {
     q: "Are NammaPros technicians background verified?",
@@ -32,7 +33,7 @@ const FAQS = [
   },
   {
     q: "Can I reschedule or cancel my booking?",
-    a: "Yes, you can reschedule or cancel anytime up to 2 hours before the scheduled slot with zero cancellation fees.",
+    a: "You can cancel eligible bookings from My Bookings before the service cut-off shown on the booking. For anything else, contact support.",
   },
 ];
 
@@ -42,17 +43,11 @@ export function HelpSupportModal() {
 
   if (!isHelpModalOpen) return null;
 
-  const handleCall = () => {
-    Linking.openURL("tel:+918000000000").catch(() => {
-      Alert.alert("Call Support", "Reach our Chennai support desk at +91 800 000 0000");
+  const handleEmail = () => {
+    const subject = encodeURIComponent("Help with NammaPros app");
+    Linking.openURL(`mailto:${SUPPORT.email}?subject=${subject}`).catch(() => {
+      Alert.alert("Email Support", `Write to us at ${SUPPORT.email}`);
     });
-  };
-
-  const handleChat = () => {
-    Alert.alert(
-      "Live Support Chat",
-      "Support agent connected: 'Hello! How can we assist you with your booking today?'"
-    );
   };
 
   return (
@@ -82,36 +77,19 @@ export function HelpSupportModal() {
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
           {/* 3 Contact Support Action Cards matching Mockup */}
           <View style={styles.actionsList}>
-            {/* Chat with Us */}
+            {/* Email Support */}
             <Pressable
-              onPress={handleChat}
+              onPress={handleEmail}
               style={styles.actionCard}
               accessibilityRole="button"
-              accessibilityLabel="Chat with Us"
+              accessibilityLabel={`Email support at ${SUPPORT.email}`}
             >
               <View style={styles.iconCircle}>
-                <Ionicons name="chatbubble-ellipses" size={20} color={colors.primary} />
+                <Ionicons name="mail" size={20} color={colors.primary} />
               </View>
               <View style={styles.actionTextWrap}>
-                <Text style={styles.actionTitle}>Chat with Us</Text>
-                <Text style={styles.actionSub}>Get quick help on your booking</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-            </Pressable>
-
-            {/* Call Us */}
-            <Pressable
-              onPress={handleCall}
-              style={styles.actionCard}
-              accessibilityRole="button"
-              accessibilityLabel="Call Us"
-            >
-              <View style={styles.iconCircle}>
-                <Ionicons name="call" size={20} color={colors.primary} />
-              </View>
-              <View style={styles.actionTextWrap}>
-                <Text style={styles.actionTitle}>Call Us</Text>
-                <Text style={styles.actionSub}>Speak with our support team</Text>
+                <Text style={styles.actionTitle}>Email Support</Text>
+                <Text style={styles.actionSub}>{SUPPORT.email}</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
             </Pressable>

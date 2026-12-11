@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ServiceImage } from "./ServiceImage";
@@ -12,17 +12,13 @@ export function formatInr(paise?: number | null): string {
   return `₹${rupees.toLocaleString("en-IN")}`;
 }
 
-function normalizeInclusions(val?: string[] | string): string[] {
-  if (!val) return [];
-  if (Array.isArray(val)) return val.filter(Boolean).map(String);
-  if (typeof val === "string") {
-    try {
-      const parsed = JSON.parse(val);
-      if (Array.isArray(parsed)) return parsed.filter(Boolean).map(String);
-    } catch {}
-    return val.split(/\r?\n/).map((s) => s.trim()).filter((s) => s.length > 0);
-  }
-  return [];
+/** "45 mins", "1 hr", "1 hr 30 mins", "3 hrs". */
+function formatDuration(minutes?: number | null): string {
+  if (!minutes) return "";
+  if (minutes < 60) return `${minutes} mins`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return `${h} ${h === 1 ? "hr" : "hrs"}${m ? ` ${m} mins` : ""}`;
 }
 
 export const ServiceCard = React.memo(function ServiceCard({ service }: { service: Service }) {
@@ -31,38 +27,23 @@ export const ServiceCard = React.memo(function ServiceCard({ service }: { servic
   const packages = service.packages && service.packages.length > 0 ? service.packages : [];
   const options = packages.length;
 
-  const defaultPkg: Package =
-    options > 0
-      ? packages[0]
-      : {
-          id: `pkg-${service.id}`,
-          name: service.name,
-          pricing_model: "FIXED_PRICE",
-          duration_minutes: 60,
-          inclusions: ["Inspection", "Complete Service", "Post-service Testing"],
-          exclusions: ["Replacement parts if required"],
-          price_paise: service.starting_price_paise ?? 49900,
-        };
+  // Only real backend packages can be booked; never invent one.
+  const defaultPkg: Package | null = options > 0 ? packages[0] : null;
 
-  const inCart = cartItems.find(
-    (item) => item.service.id === service.id && item.pkg.id === defaultPkg.id
-  );
+  const inCart = defaultPkg
+    ? cartItems.find((item) => item.service.id === service.id && item.pkg.id === defaultPkg.id)
+    : undefined;
 
   const totalQtyInCart = cartItems
     .filter((item) => item.service.id === service.id)
     .reduce((sum, item) => sum + item.quantity, 0);
 
-  const unitPrice = defaultPkg.price_paise ?? service.starting_price_paise ?? null;
+  const unitPrice = defaultPkg?.price_paise ?? service.starting_price_paise ?? null;
+  // Strike-through only for an MRP the backend actually provides.
   const mrpPrice =
-    defaultPkg.mrp_paise ??
-    defaultPkg.original_price_paise ??
-    service.starting_mrp_paise ??
-    (unitPrice ? Math.round(unitPrice * 1.25) : null);
+    defaultPkg?.mrp_paise ?? defaultPkg?.original_price_paise ?? service.starting_mrp_paise ?? null;
   const showStrike = mrpPrice != null && unitPrice != null && mrpPrice > unitPrice;
-  const duration = defaultPkg.duration_minutes;
-
-  const rawInclusions = defaultPkg.inclusions || service.inclusions;
-  const points: string[] = normalizeInclusions(rawInclusions).slice(0, 2);
+  const duration = defaultPkg?.duration_minutes;
 
   const ratingAvg = service.average_rating ?? service.rating_avg;
   const reviewCount = service.review_count ?? 0;
@@ -74,9 +55,9 @@ export const ServiceCard = React.memo(function ServiceCard({ service }: { servic
 
   const handleAdd = (e: any) => {
     e?.stopPropagation?.();
-    if (options > 1) {
+    if (options !== 1 || !defaultPkg) {
       onDetails();
-    } else if (defaultPkg) {
+    } else {
       addToCart(service, defaultPkg, 1);
     }
   };
@@ -100,7 +81,9 @@ export const ServiceCard = React.memo(function ServiceCard({ service }: { servic
       onPress={onDetails}
       style={({ pressed }) => [styles.serviceRow, pressed && styles.serviceRowPressed]}
       accessibilityRole="button"
-      accessibilityLabel={`${service.name}, starting from ${formatInr(unitPrice)}`}
+      accessibilityLabel={
+        unitPrice != null ? `${service.name}, starting from ${formatInr(unitPrice)}` : service.name
+      }
     >
       {/* ========================================================
           LEFT COLUMN: Service Title, Rating, Price, Inclusions, View details
@@ -114,18 +97,12 @@ export const ServiceCard = React.memo(function ServiceCard({ service }: { servic
           {service.name}
         </Text>
 
-        {Boolean(ratingAvg != null && reviewCount > 0) ? (
+        {/* Rating only when the backend has real reviews for this service. */}
+        {ratingAvg != null && reviewCount > 0 && (
           <View style={styles.ratingRow}>
-            <Ionicons name="star" size={12} color={colors.primary} />
+            <Ionicons name="star" size={14} color={colors.inkSecondary} />
             <Text style={styles.ratingText}>
-              {ratingAvg != null ? ratingAvg.toFixed(1) : "4.8"} ({reviewCount} reviews)
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.ratingRow}>
-            <Ionicons name="star" size={12} color={colors.gold} />
-            <Text style={styles.ratingText}>
-              {service.rating_avg ? service.rating_avg.toFixed(1) : "4.8"} (48 reviews)
+              {Number(ratingAvg).toFixed(1)} ({reviewCount} {reviewCount === 1 ? "review" : "reviews"})
             </Text>
           </View>
         )}
@@ -133,7 +110,7 @@ export const ServiceCard = React.memo(function ServiceCard({ service }: { servic
         <View style={styles.priceRow}>
           <Text style={styles.priceBold}>
             {unitPrice != null
-              ? `${options > 1 || defaultPkg?.price_is_from ? "Starts at " : ""}${formatInr(unitPrice)}`
+              ? `${options !== 1 || defaultPkg?.price_is_from ? "Starts at " : ""}${formatInr(unitPrice)}`
               : "Price on inspection"}
           </Text>
           {Boolean(showStrike && mrpPrice) && (
@@ -142,24 +119,11 @@ export const ServiceCard = React.memo(function ServiceCard({ service }: { servic
           {Boolean(options === 1 && duration) && (
             <View style={styles.durationWrap}>
               <Text style={styles.bulletDot}>•</Text>
-              <Ionicons name="time-outline" size={12} color={colors.muted} />
-              <Text style={styles.durationText}>{duration} mins</Text>
+              <Text style={styles.durationText}>{formatDuration(duration)}</Text>
             </View>
           )}
         </View>
 
-        {points.length > 0 && (
-          <View style={styles.pointsWrap}>
-            {points.map((pt: string, i: number) => (
-              <View key={i} style={styles.pointRow}>
-                <Text style={styles.bulletDot}>•</Text>
-                <Text style={styles.pointText} numberOfLines={1}>
-                  {pt}
-                </Text>
-              </View>
-            ))}
-          </View>
-        )}
 
         <Pressable onPress={onDetails} style={styles.viewDetailsBtn}>
           <Text style={styles.viewDetailsText}>View details</Text>
@@ -236,24 +200,15 @@ export const MostBookedCard = React.memo(function MostBookedCard({
 }) {
   const { cartItems, addToCart, updateQuantity } = useApp();
 
-  const defaultPkg: Package =
-    service.packages && service.packages.length > 0
-      ? service.packages[0]
-      : {
-          id: `pkg-${service.id}`,
-          name: service.name,
-          pricing_model: "FIXED_PRICE",
-          price_paise: service.starting_price_paise ?? 49900,
-          inclusions: [],
-          exclusions: [],
-        };
+  const defaultPkg: Package | null =
+    service.packages && service.packages.length > 0 ? service.packages[0] : null;
 
-  const inCart = cartItems.find(
-    (item) => item.service.id === service.id && item.pkg.id === defaultPkg.id
-  );
+  const inCart = defaultPkg
+    ? cartItems.find((item) => item.service.id === service.id && item.pkg.id === defaultPkg.id)
+    : undefined;
 
-  const pricePaise = defaultPkg.price_paise ?? service.starting_price_paise ?? 49900;
-  const mrpPaise = service.starting_mrp_paise ?? Math.round(pricePaise * 1.3);
+  const pricePaise = defaultPkg?.price_paise ?? service.starting_price_paise ?? null;
+  const mrpPaise = defaultPkg?.mrp_paise ?? service.starting_mrp_paise ?? null;
 
   return (
     <View style={styles.mostBookedItem}>
@@ -269,7 +224,7 @@ export const MostBookedCard = React.memo(function MostBookedCard({
 
         {/* Floating Add Button overlapping bottom-right corner matching web */}
         <View style={styles.floatingAddWrapper}>
-          {inCart ? (
+          {inCart && defaultPkg ? (
             <View style={styles.mostBookedStepper}>
               <Pressable
                 onPress={() => updateQuantity(service.id, defaultPkg.id, -1)}
@@ -287,7 +242,7 @@ export const MostBookedCard = React.memo(function MostBookedCard({
             </View>
           ) : (
             <Pressable
-              onPress={() => addToCart(service, defaultPkg, 1)}
+              onPress={() => (defaultPkg ? addToCart(service, defaultPkg, 1) : onOpen(service))}
               style={styles.mostBookedAddBtn}
             >
               <Text style={styles.mostBookedAddBtnText}>Add</Text>
@@ -302,8 +257,10 @@ export const MostBookedCard = React.memo(function MostBookedCard({
           {service.name}
         </Text>
         <View style={styles.mostBookedPriceRow}>
-          <Text style={styles.mostBookedPrice}>From {formatInr(pricePaise)}</Text>
-          {Boolean(mrpPaise > pricePaise) && (
+          <Text style={styles.mostBookedPrice}>
+            {pricePaise != null ? `From ${formatInr(pricePaise)}` : "Price on inspection"}
+          </Text>
+          {pricePaise != null && mrpPaise != null && mrpPaise > pricePaise && (
             <Text style={styles.mostBookedMrp}>{formatInr(mrpPaise)}</Text>
           )}
         </View>
@@ -315,71 +272,65 @@ export const MostBookedCard = React.memo(function MostBookedCard({
 const styles = StyleSheet.create({
   // Web-exact horizontal ServiceRow
   serviceRow: {
+    // Full-width list row with a hairline divider (no card box).
     flexDirection: "row",
     backgroundColor: colors.surface,
-    marginHorizontal: spacing.md,
-    marginVertical: 7,
-    padding: spacing.md,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: "#EAE3DC",
-    gap: 14,
+    marginHorizontal: spacing.lg,
+    paddingVertical: spacing.xl,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+    gap: spacing.lg,
     alignItems: "flex-start",
-    shadowColor: colors.ink,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
   },
   serviceRowPressed: {
-    backgroundColor: "#FAF7F5",
-    transform: [{ scale: 0.99 }],
+    opacity: 0.85,
   },
   leftCol: {
     flex: 1,
     minWidth: 0,
   },
   mostBookedPill: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#1F6B44",
-    letterSpacing: 0.6,
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#0F7A4B",
+    letterSpacing: 0.4,
     textTransform: "uppercase",
-    marginBottom: 3,
+    marginBottom: 6,
   },
   serviceName: {
-    fontSize: 15,
-    fontWeight: "700",
+    fontSize: 18,
+    fontWeight: "600",
     color: colors.ink,
-    lineHeight: 20,
+    lineHeight: 24,
   },
   ratingRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    marginTop: 4,
+    gap: 5,
+    marginTop: 8,
   },
   ratingText: {
-    fontSize: 12,
-    color: "#57534E",
+    fontSize: 13.5,
+    color: colors.inkSecondary,
     fontWeight: "500",
     textDecorationLine: "underline",
+    textDecorationStyle: "dotted",
   },
   priceRow: {
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
-    gap: 6,
-    marginTop: 6,
+    gap: 8,
+    marginTop: 8,
   },
   priceBold: {
-    fontSize: 14,
-    fontWeight: "800",
+    fontSize: 15.5,
+    fontWeight: "700",
     color: colors.ink,
   },
   mrpText: {
-    fontSize: 12,
-    color: colors.subtle,
+    fontSize: 14,
+    color: colors.muted,
     textDecorationLine: "line-through",
   },
   durationWrap: {
@@ -392,8 +343,8 @@ const styles = StyleSheet.create({
     color: "#78716C",
   },
   durationText: {
-    fontSize: 12,
-    color: "#57534E",
+    fontSize: 14,
+    color: colors.inkSecondary,
   },
   pointsWrap: {
     marginTop: 8,
@@ -413,26 +364,27 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   viewDetailsBtn: {
-    marginTop: 8,
+    marginTop: spacing.md,
     alignSelf: "flex-start",
+    paddingVertical: 2,
   },
   viewDetailsText: {
-    fontSize: 12,
-    fontWeight: "700",
+    fontSize: 15,
+    fontWeight: "600",
     color: colors.primary,
   },
 
   // Right column: 104x104 square thumbnail & overlapping Add button
   rightCol: {
-    width: 104,
+    width: 120,
     alignItems: "center",
     flexShrink: 0,
   },
   thumbContainer: {
-    width: 104,
-    height: 104,
-    borderRadius: 12,
-    backgroundColor: "#F3EFEC",
+    width: 120,
+    height: 120,
+    borderRadius: radii.lg,
+    backgroundColor: "#F5F3F1",
     overflow: "hidden",
   },
   thumbImage: {
@@ -440,35 +392,35 @@ const styles = StyleSheet.create({
     height: "100%",
   },
   actionBtnWrap: {
-    marginTop: -16,
+    marginTop: -20,
     zIndex: 10,
     alignItems: "center",
   },
   addBtn: {
-    width: 84,
-    height: 34,
-    borderRadius: 8,
+    width: 100,
+    height: 38,
+    borderRadius: radii.md,
     backgroundColor: colors.white,
-    borderWidth: 1.5,
-    borderColor: "#D6CBC4",
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
     shadowColor: colors.ink,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
     elevation: 2,
   },
   addBtnText: {
     color: colors.primary,
-    fontWeight: "800",
-    fontSize: 13,
+    fontWeight: "700",
+    fontSize: 15,
   },
   stepperContainer: {
-    width: 86,
-    height: 34,
-    borderRadius: 8,
-    backgroundColor: "#F6E7EB",
+    width: 100,
+    height: 38,
+    borderRadius: radii.md,
+    backgroundColor: colors.primarySoft,
     borderWidth: 1,
     borderColor: colors.primary,
     flexDirection: "row",
@@ -476,9 +428,9 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 6,
     shadowColor: colors.ink,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
     elevation: 2,
   },
   stepperBtn: {
@@ -488,7 +440,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   stepperCount: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: "800",
     color: colors.primary,
   },

@@ -7,6 +7,9 @@ export const BrandAssets = {
   heroTechnicians: require("../assets/images/brand/hero-technicians-pair.webp"),
   technicianCutout: require("../assets/images/brand/hero-technician-cutout.png"),
   appBanner: require("../assets/images/brand/app-download-banner.webp"),
+  trustedExperts: require("../assets/images/brand/home-trusted-experts.webp"),
+  /** Top banner of every service popup. */
+  servicePopup: require("../assets/images/brand/service-popup-banner.webp"),
 };
 
 export const HomeIconAssets: Record<string, ImageSourcePropType> = {
@@ -53,7 +56,7 @@ export const SpotlightAssets = [
     title: "Bathroom cleaning",
     subtitle: "Bring back your bathroom's shine",
     image: require("../assets/images/spotlight/bathroom-cleaning.webp"),
-    categorySlug: "cleaning",
+    categorySlug: "bathroom-cleaning",
   },
   {
     key: "washing-machine",
@@ -74,7 +77,7 @@ export const SpotlightAssets = [
     title: "Kitchen cleaning",
     subtitle: "Deep degreasing & surface sanitize",
     image: require("../assets/images/spotlight/kitchen-cleaning.webp"),
-    categorySlug: "cleaning",
+    categorySlug: "kitchen-cleaning",
   },
 ];
 
@@ -120,44 +123,46 @@ export const CategoryCardAssets: Record<string, ImageSourcePropType> = {
 
 // ============================================================================
 // STATIC SERVICE ASSETS: Pre-bundled local images for instant 0ms rendering
+// Only unbranded artwork: earlier service photos showed another company's
+// uniform and logo and must not be shipped.
 // ============================================================================
 export const StaticServiceAssets: Record<string, ImageSourcePropType> = {
   // AC Specific Services
   "ac-foam-jet": require("../assets/images/services/ac-foam-jet.png"),
-  "ac-chemical-wash": require("../assets/images/services/ac-chemical-wash.png"),
+  "ac-chemical-wash": require("../assets/images/service-icons/ac.png"),
   "ac-gas-refill": require("../assets/images/services/ac-gas-refill.png"),
-  "ac-inspection": require("../assets/images/services/ac-inspection.png"),
-  "ac-installation": require("../assets/images/services/ac-installation.png"),
-  "ac-uninstallation": require("../assets/images/services/ac-uninstallation.png"),
-  "ac-service": require("../assets/images/services/ac-service.png"),
+  "ac-inspection": require("../assets/images/service-icons/ac.png"),
+  "ac-installation": require("../assets/images/service-icons/ac.png"),
+  "ac-uninstallation": require("../assets/images/service-icons/ac.png"),
+  "ac-service": require("../assets/images/service-icons/ac.png"),
   "foam-jet": require("../assets/images/services/ac-foam-jet.png"),
-  "chemical-wash": require("../assets/images/services/ac-chemical-wash.png"),
+  "chemical-wash": require("../assets/images/service-icons/ac.png"),
   "gas-refill": require("../assets/images/services/ac-gas-refill.png"),
-  "split-ac": require("../assets/images/services/ac-service.png"),
-  "window-ac": require("../assets/images/services/ac-service.png"),
-  ac: require("../assets/images/services/ac-service.png"),
+  "split-ac": require("../assets/images/service-icons/ac.png"),
+  "window-ac": require("../assets/images/service-icons/ac.png"),
+  ac: require("../assets/images/service-icons/ac.png"),
 
   // Appliances
-  "washing-machine": require("../assets/images/services/washing-machine.png"),
-  refrigerator: require("../assets/images/services/refrigerator.png"),
-  fridge: require("../assets/images/services/refrigerator.png"),
-  geyser: require("../assets/images/services/geyser.png"),
-  "water-purifier": require("../assets/images/services/water-purifier.png"),
-  ro: require("../assets/images/services/water-purifier.png"),
-  tv: require("../assets/images/services/tv.png"),
-  microwave: require("../assets/images/services/microwave.png"),
-  dishwasher: require("../assets/images/services/dishwasher.png"),
-  chimney: require("../assets/images/services/chimney.png"),
-  cctv: require("../assets/images/services/cctv.png"),
+  "washing-machine": require("../assets/images/service-icons/washing-machine.png"),
+  refrigerator: require("../assets/images/service-icons/refrigerator.png"),
+  fridge: require("../assets/images/service-icons/refrigerator.png"),
+  geyser: require("../assets/images/service-icons/geyser.png"),
+  "water-purifier": require("../assets/images/service-icons/water-purifier.png"),
+  ro: require("../assets/images/service-icons/water-purifier.png"),
+  tv: require("../assets/images/service-icons/tv.png"),
+  microwave: require("../assets/images/service-icons/microwave.png"),
+  dishwasher: require("../assets/images/service-icons/dishwasher.png"),
+  chimney: require("../assets/images/service-icons/chimney.jpg"),
+  cctv: require("../assets/images/service-icons/cctv.png"),
 
   // Cleaning & Home Maintenance
-  "water-tank": require("../assets/images/services/water-tank.png"),
-  tank: require("../assets/images/services/water-tank.png"),
-  "water-tank-cleaning": require("../assets/images/services/water-tank.png"),
-  sofa: require("../assets/images/services/sofa-repair.png"),
-  "sofa-repair": require("../assets/images/services/sofa-repair.png"),
-  mosquito: require("../assets/images/services/mosquito-net.png"),
-  "mosquito-net": require("../assets/images/services/mosquito-net.png"),
+  "water-tank": require("../assets/images/service-icons/water-tank.png"),
+  tank: require("../assets/images/service-icons/water-tank.png"),
+  "water-tank-cleaning": require("../assets/images/service-icons/water-tank.png"),
+  sofa: require("../assets/images/service-icons/sofa-repair.png"),
+  "sofa-repair": require("../assets/images/service-icons/sofa-repair.png"),
+  mosquito: require("../assets/images/service-icons/mosquito-net.png"),
+  "mosquito-net": require("../assets/images/service-icons/mosquito-net.png"),
   bathroom: require("../assets/images/service-icons-np/bathroom_cleaning.png"),
   kitchen: require("../assets/images/service-icons-np/kitchen_cleaning.png"),
   "deep-cleaning": require("../assets/images/service-icons-np/deep_cleaning.png"),
@@ -210,15 +215,12 @@ export function getServiceImage(
     banner_image?: string | null;
     image_url?: string | null;
     popup_cover_image?: string | null;
-    popup_content_image?: string | null;
-  },
-  variant: "list" | "popup" = "list"
+  }
 ): ImageSourcePropType {
   if (!service) return ServiceBannerAssets.ac;
 
-  const backendImage = variant === "popup"
-    ? service.popup_cover_image || service.banner_image || service.cover_image || service.main_image || service.popup_content_image || service.list_image || service.landing_thumbnail || service.image_url
-    : service.list_image || service.landing_thumbnail || service.main_image || service.cover_image || service.banner_image || service.popup_cover_image || service.image_url;
+  const backendImage =
+    service.list_image || service.landing_thumbnail || service.main_image || service.cover_image || service.banner_image || service.popup_cover_image || service.image_url;
 
   const rawKey =
     service.id ||
@@ -228,7 +230,7 @@ export function getServiceImage(
     service.main_image ||
     service.name ||
     "default";
-  const cacheKey = `${variant}:${rawKey}:${backendImage || ""}`;
+  const cacheKey = `${rawKey}:${backendImage || ""}`;
 
   const cached = imageSourceCache.get(cacheKey);
   if (cached) return cached;
@@ -285,11 +287,7 @@ export function getServiceImage(
 }
 
 export function getServiceListImage(service?: any): ImageSourcePropType {
-  return getServiceImage(service, "list");
-}
-
-export function getServicePopupImage(service?: any): ImageSourcePropType {
-  return getServiceImage(service, "popup");
+  return getServiceImage(service);
 }
 
 export function getBundledServiceImage(service?: any): ImageSourcePropType {
@@ -297,5 +295,5 @@ export function getBundledServiceImage(service?: any): ImageSourcePropType {
     slug: service?.slug,
     name: service?.name,
     category: service?.category,
-  }, "list");
+  });
 }

@@ -56,7 +56,9 @@ export function SwipeBackContainer({
   ).current;
 
   return (
-    <View {...panResponder.panHandlers} style={[{ flex: 1 }, style]}>
+    // Fill the parent by default; a caller-supplied style decides its own sizing
+    // (bottom sheets must size to their content, not take half the screen).
+    <View {...panResponder.panHandlers} style={style ?? { flex: 1 }}>
       {children}
     </View>
   );

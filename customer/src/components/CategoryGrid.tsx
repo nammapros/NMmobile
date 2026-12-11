@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useEffect, useState } from "react";
 import {
   Image,
@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HomeIconAssets } from "../assets";
 import { SwipeBackContainer } from "./SwipeBackContainer";
 import { useApp } from "../state/AppContext";
@@ -64,7 +65,6 @@ const HOME_TILES: CategoryTileDef[] = [
       { slug: "cctv", label: "CCTV", imageKey: "cctv" },
       { slug: "microwave-oven", label: "Microwave", imageKey: "microwave-oven" },
       { slug: "dishwasher", label: "Dishwasher", imageKey: "dishwasher" },
-      { slug: "chimney", label: "Chimney", imageKey: "appliance-services" },
     ],
   },
   {
@@ -85,17 +85,29 @@ const HOME_TILES: CategoryTileDef[] = [
     imageKey: "sofa-repair",
     categorySlug: "sofa",
   },
-  { key: "ac", label: "AC Service & Repair", imageKey: "ac", categorySlug: "ac" },
-  { key: "bathroom", label: "Bathroom Cleaning", imageKey: "bathroom-cleaning", categorySlug: "bathroom-cleaning" },
-  { key: "kitchen", label: "Kitchen Cleaning", imageKey: "kitchen-cleaning", categorySlug: "kitchen-cleaning" },
+  // AC, Bathroom and Kitchen Cleaning are reached through the Home Appliances
+  // and Cleaning & Pest Control popups, keeping Home to a 2 x 3 grid.
 ];
 
 export function CategoryGrid() {
   const { width: screenWidth } = useWindowDimensions();
   const compact = screenWidth < 360;
-  const { activeTab, catalog, setActiveTab, setSelectedCategorySlug, setSearchQuery } = useApp();
+  const { activeTab, catalog, setActiveTab, setSelectedCategorySlug, setSearchQuery, homeSheetRequest, openHomeSheet } =
+    useApp();
   const [activeSheetTile, setActiveSheetTile] = useState<CategoryTileDef | null>(null);
   const isApplianceSheet = activeSheetTile?.key === "appliances";
+
+  // Another part of Home (e.g. a Spotlight banner) asked for a popup to open.
+  useEffect(() => {
+    if (!homeSheetRequest) return;
+    const tile = HOME_TILES.find((t) => t.key === homeSheetRequest && t.subs);
+    if (tile) setActiveSheetTile(tile);
+    openHomeSheet(null);
+  }, [homeSheetRequest, openHomeSheet]);
+  // The sheet is drawn edge-to-edge, so keep its content above the system
+  // navigation / gesture bar (otherwise the last row hides behind it).
+  const insets = useSafeAreaInsets();
+  const sheetBottomPadding = Math.max(insets.bottom, spacing.md) + spacing.md;
   const categories = catalog?.categories ?? [];
 
   useEffect(() => {
@@ -171,6 +183,8 @@ export function CategoryGrid() {
       {activeTab === "home" && activeSheetTile !== null && <Modal
         visible
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="slide"
         onRequestClose={() => setActiveSheetTile(null)}
       >
@@ -181,7 +195,11 @@ export function CategoryGrid() {
           />
           <SwipeBackContainer
             onBack={() => setActiveSheetTile(null)}
-            style={[styles.modalSheet, isApplianceSheet && styles.applianceModalSheet]}
+            style={[
+              styles.modalSheet,
+              isApplianceSheet && styles.applianceModalSheet,
+              { paddingBottom: sheetBottomPadding },
+            ]}
           >
             <View style={styles.sheetHandle} />
 
@@ -201,7 +219,7 @@ export function CategoryGrid() {
             {/* Sub-grid of items */}
             <ScrollView
               contentContainerStyle={[styles.subGridContent, isApplianceSheet && styles.applianceSubGridContent]}
-              scrollEnabled={!isApplianceSheet}
+              bounces={false}
               showsVerticalScrollIndicator={false}
             >
               <View style={[styles.subGrid, isApplianceSheet && styles.applianceSubGrid]}>
@@ -254,7 +272,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
-    rowGap: spacing.md,
+    rowGap: spacing.xl,
     paddingVertical: spacing.xs,
   },
   tile: {
@@ -269,19 +287,18 @@ const styles = StyleSheet.create({
     opacity: 0.65,
     transform: [{ scale: 0.95 }],
   },
+  // Icons sit directly on the page: no box, border or background.
   tileImageBox: {
-    width: "100%",
-    maxWidth: 112,
+    width: "62%",
+    maxWidth: 76,
     aspectRatio: 1,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
-    backgroundColor: "#F6F4F2",
-    borderRadius: radii.lg,
   },
   tileImage: {
-    width: "86%",
-    height: "86%",
+    width: "100%",
+    height: "100%",
   },
   tileLabel: {
     fontSize: 12,
@@ -304,6 +321,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modalSheet: {
+    // Size to content, capped by maxHeight; the list scrolls if it still doesn't fit.
+    flexShrink: 1,
     backgroundColor: colors.surface,
     borderTopLeftRadius: radii.xl,
     borderTopRightRadius: radii.xl,
@@ -311,9 +330,10 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xxl,
     maxHeight: "78%",
   },
+  // Taller sheet with roomier spacing: 9 appliances in a 3 x 3 grid.
   applianceModalSheet: {
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.md,
+    paddingHorizontal: spacing.lg,
+    minHeight: "58%",
     maxHeight: "90%",
   },
   sheetHandle: {
@@ -349,45 +369,51 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   applianceSubGridContent: {
-    paddingVertical: spacing.xs,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
   },
+  // Left-aligned so a partly filled last row doesn't spread to the edges.
   subGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    justifyContent: "space-between",
+    justifyContent: "flex-start",
     rowGap: spacing.md,
+    marginHorizontal: -4,
   },
   applianceSubGrid: {
-    rowGap: spacing.sm,
+    rowGap: spacing.xxl,
   },
   subTile: {
-    width: "31.5%",
+    width: "33.333%",
+    paddingHorizontal: 4,
     alignItems: "center",
     justifyContent: "flex-start",
   },
   applianceSubTile: {
-    width: "24%",
+    width: "33.333%",
+    paddingHorizontal: spacing.sm,
   },
   subTilePressed: {
     opacity: 0.65,
     transform: [{ scale: 0.95 }],
   },
+  // Popup choice icons match the Home grid: icon only, no box or border.
   subTileImageBox: {
-    width: "100%",
-    maxWidth: 100,
+    width: "62%",
+    maxWidth: 68,
     aspectRatio: 1,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
-    backgroundColor: "#F6F4F2",
-    borderRadius: radii.md,
   },
   applianceSubTileImageBox: {
-    maxWidth: 64,
+    width: "58%",
+    maxWidth: 62,
+    marginBottom: spacing.sm,
   },
   subTileImage: {
-    width: "86%",
-    height: "86%",
+    width: "100%",
+    height: "100%",
   },
   subTileLabel: {
     fontSize: 12,
@@ -397,7 +423,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   applianceSubTileLabel: {
-    fontSize: 10.5,
-    lineHeight: 13,
+    fontSize: 12,
+    lineHeight: 15,
   },
 });
