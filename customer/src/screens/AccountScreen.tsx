@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Constants from "expo-constants";
+import { isSignInRequired } from "../api";
 import { LEGAL, SUPPORT } from "../config";
 import { displayIndianPhoneNumber } from "../utils/phone";
 import { AddressFormModal } from "../components/AddressFormModal";
@@ -91,6 +92,10 @@ export function AccountScreen() {
       await updateProfile({ name, email });
       setShowProfileModal(false);
     } catch (err: any) {
+      if (isSignInRequired(err)) {
+        setShowProfileModal(false);
+        return;
+      }
       setProfileError(err?.message || "Could not save your profile. Please try again.");
     } finally {
       setSavingProfile(false);

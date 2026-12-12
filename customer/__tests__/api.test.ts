@@ -184,7 +184,38 @@ describe("token refresh", () => {
     fetchMock.mockImplementation(async (url: string) =>
       url.endsWith("/auth/refresh/") ? jsonResponse(401, {}) : jsonResponse(401, { detail: "expired" })
     );
-    await expect(mod.api.bookings()).rejects.toMatchObject({ code: "SESSION_EXPIRED" });
+    const error = await mod.api.bookings().catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "SESSION_EXPIRED" });
+    // The app treats this as "open sign-in", not as an error message.
+    expect(mod.isSignInRequired(error)).toBe(true);
+    expect(mod.isSignInRequired(new mod.ApiError("boom", 500, "API_ERROR"))).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(mod.getCurrentTokens()).toBeNull();
+  });
+});
+
+describe("expired login reported as 403 by the API", () => {
+  const expired = () =>
+    jsonResponse(403, { error: { code: "AUTHENTICATION_FAILED", message: "Authentication token has expired." } });
+
+  it("renews the login and retries", async () => {
+    await signIn("old", "ref-1");
+    fetchMock.mockImplementation(async (url: string, init: { headers?: Record<string, string> }) => {
+      if (url.endsWith("/auth/refresh/")) return jsonResponse(200, { access: "new", refresh: "ref-2" });
+      return init.headers?.Authorization === "Bearer new" ? jsonResponse(200, { count: 0, results: [] }) : expired();
+    });
+    await expect(mod.api.bookings()).resolves.toMatchObject({ count: 0 });
+  });
+
+  it("asks to sign in again, never shows the server message, if still refused after renewing", async () => {
+    await signIn("old", "ref-1");
+    const listener = jest.fn();
+    mod.onSessionExpired(listener);
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith("/auth/refresh/") ? jsonResponse(200, { access: "new", refresh: "ref-2" }) : expired()
+    );
+    const error = await mod.api.bookings().catch((e: unknown) => e);
+    expect(mod.isSignInRequired(error)).toBe(true);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(mod.getCurrentTokens()).toBeNull();
   });

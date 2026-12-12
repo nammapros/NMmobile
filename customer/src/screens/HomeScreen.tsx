@@ -26,7 +26,7 @@ import { HomePromoVideo } from "../components/HomePromoVideo";
 import { SearchSuggestions } from "../components/SearchSuggestions";
 import { useApp } from "../state/AppContext";
 import { bookingStatusLabel, isClosedBooking } from "../utils/bookingStatus";
-import { formatSlotDayLong, formatSlotTime } from "../utils/checkout";
+import { formatSlotDayLong, formatSlotRange } from "../utils/checkout";
 import { colors, radii, radius, spacing } from "../theme";
 import type { Service } from "../types";
 
@@ -268,7 +268,7 @@ export function HomeScreen() {
             </View>
             {Boolean(activeTrackingBooking.slot?.start_at) && (
               <Text style={styles.activeBookingEta}>
-                {formatSlotDayLong(activeTrackingBooking.slot.start_at)}, {formatSlotTime(activeTrackingBooking.slot.start_at)}
+                {formatSlotDayLong(activeTrackingBooking.slot.start_at)}, {formatSlotRange(activeTrackingBooking.slot.start_at, activeTrackingBooking.slot.end_at)}
               </Text>
             )}
           </View>

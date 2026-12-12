@@ -15,7 +15,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api } from "../api";
+import { api, isSignInRequired } from "../api";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
 import type { Address, LocationSuggestion, ResolvedLocation } from "../types";
@@ -245,6 +245,10 @@ export function AddressFormModal({ visible, address, onClose, onSaved }: Props) 
         : await api.createAddress({ ...fields, contact_phone: user?.phone_e164 || "" });
       onSaved(saved);
     } catch (err) {
+      if (isSignInRequired(err)) {
+        onClose();
+        return;
+      }
       setFormError(errorText(err, "Could not save the address. Please check the details and try again."));
     } finally {
       setSaving(false);

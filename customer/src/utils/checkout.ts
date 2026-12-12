@@ -32,6 +32,30 @@ export function formatSlotTime(iso: string): string {
   return `${pad2(h12)}:${pad2(d.getUTCMinutes())} ${h24 >= 12 ? "PM" : "AM"}`;
 }
 
+/** "8:00 am" in IST (booking slot style). */
+export function formatSlotClock(iso: string): string {
+  const d = toIst(iso);
+  const h24 = d.getUTCHours();
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${pad2(d.getUTCMinutes())} ${h24 >= 12 ? "pm" : "am"}`;
+}
+
+/** "8:00 am - 10:00 am" in IST; just the start time when there is no end. */
+export function formatSlotRange(startIso: string, endIso?: string | null): string {
+  return endIso ? `${formatSlotClock(startIso)} - ${formatSlotClock(endIso)}` : formatSlotClock(startIso);
+}
+
+/** How many days of slots the customer can choose from. */
+export const BOOKING_DAYS = 3;
+
+/** Slots on the first `days` days that have any, so there are always 3 days to pick from. */
+export function slotsForFirstDays<T extends Slot>(slots: T[], days = BOOKING_DAYS): T[] {
+  const keep = new Set(
+    [...new Set([...slots].sort((a, b) => a.start_at.localeCompare(b.start_at)).map((s) => istDayKey(s.start_at)))].slice(0, days)
+  );
+  return slots.filter((s) => keep.has(istDayKey(s.start_at)));
+}
+
 /** "Sat, Dec 5" in IST. */
 export function formatSlotDayLong(iso: string): string {
   const d = toIst(iso);

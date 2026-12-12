@@ -100,6 +100,14 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The customer has to sign in again (login expired or never signed in). The app
+ * opens the sign-in sheet instead of showing these as error messages.
+ */
+export function isSignInRequired(err: unknown): boolean {
+  return err instanceof ApiError && (err.code === "SESSION_EXPIRED" || err.code === "NOT_AUTHENTICATED");
+}
+
 export async function initApiConfig(): Promise<string> {
   // A custom backend URL can only be set from the developer menu in dev builds.
   // Release builds always talk to the production API, even if an old value is stored.
@@ -287,6 +295,13 @@ async function request<T>(
     if (outcome === "renewed") {
       return request<T>(path, method, body, customHeaders, { ...opts, retriedAuth: true });
     }
+    await expireSession();
+    throw new ApiError("Your session has expired. Please sign in again.", 401, "SESSION_EXPIRED");
+  }
+
+  // Still refused after a fresh login, or signed in without a refresh token: sign in again
+  // (the app opens the sign-in sheet; the server's message is never shown).
+  if (authExpired && currentTokens) {
     await expireSession();
     throw new ApiError("Your session has expired. Please sign in again.", 401, "SESSION_EXPIRED");
   }
@@ -537,7 +552,7 @@ export const api = {
     id: string,
     expected_version = 1,
     acceptedFeePaise?: number
-  ): Promise<{ status: string; version: number; message?: string }> => {
+  ): Promise<{ status: string; version: number; message?: string; refund_paise?: number; fee_paise?: number }> => {
     requireAuth();
     return request(`/bookings/${encodeURIComponent(id)}/cancel/`, "POST", {
       expected_version,

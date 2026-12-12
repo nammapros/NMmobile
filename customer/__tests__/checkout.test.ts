@@ -6,6 +6,8 @@ import {
   istDayKey,
   newIdempotencyKey,
   slotDayPart,
+  formatSlotRange,
+  slotsForFirstDays,
 } from "../src/utils/checkout";
 
 describe("checkout slot helpers (IST)", () => {
@@ -48,6 +50,26 @@ describe("checkout slot helpers (IST)", () => {
       { id: "e", start_at: "2026-12-05T12:30:00Z", end_at: "2026-12-05T14:30:00Z" },
     ]);
     expect(groups.map((g) => g.part)).toEqual(["Morning", "Evening"]);
+  });
+
+  it("shows slot times as '8:00 am - 10:00 am' in IST", () => {
+    // 02:30Z = 08:00 IST, 04:30Z = 10:00 IST
+    expect(formatSlotRange("2026-12-13T02:30:00Z", "2026-12-13T04:30:00Z")).toBe("8:00 am - 10:00 am");
+    expect(formatSlotRange("2026-12-13T06:30:00Z", "2026-12-13T08:30:00Z")).toBe("12:00 pm - 2:00 pm");
+    expect(formatSlotRange("2026-12-13T10:30:00Z", "2026-12-13T12:30:00Z")).toBe("4:00 pm - 6:00 pm");
+    expect(formatSlotRange("2026-12-13T02:30:00Z")).toBe("8:00 am");
+  });
+
+  it("keeps the first 3 days that have slots", () => {
+    const slot = (id: string, start: string) => ({ id, start_at: start, end_at: start });
+    const kept = slotsForFirstDays([
+      slot("d4", "2026-12-16T02:30:00Z"),
+      slot("d1", "2026-12-12T10:30:00Z"),
+      slot("d2", "2026-12-13T02:30:00Z"),
+      slot("d3", "2026-12-15T02:30:00Z"), // a day with no slots in between is skipped
+      slot("d2b", "2026-12-13T04:30:00Z"),
+    ]);
+    expect(kept.map((s) => s.id).sort()).toEqual(["d1", "d2", "d2b", "d3"]);
   });
 
   it("generates unique idempotency keys", () => {

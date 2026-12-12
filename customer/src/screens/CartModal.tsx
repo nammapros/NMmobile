@@ -11,11 +11,10 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api, ApiError } from "../api";
+import { api, ApiError, isSignInRequired } from "../api";
 import { getServiceListImage } from "../assets";
 import { AddressFormModal } from "../components/AddressFormModal";
 import { InAppPageModal, type InAppPage } from "../components/InAppPageModal";
@@ -31,7 +30,8 @@ import { displayIndianPhoneNumber } from "../utils/phone";
 import { CancellationPolicyModal } from "./CancellationPolicyModal";
 import {
   formatSlotDayLong,
-  formatSlotTime,
+  formatSlotRange,
+  slotsForFirstDays,
   groupSlotsByDay,
   groupSlotsByDayPart,
   newIdempotencyKey,
@@ -40,7 +40,9 @@ import {
 
 export type CheckoutStep = "cart" | "slot" | "confirmed";
 
-function errorMessage(err: unknown, fallback: string): string {
+/** Message to show for an error, or null when the app is already asking the customer to sign in again. */
+function errorMessage(err: unknown, fallback: string): string | null {
+  if (isSignInRequired(err)) return null;
   if (err instanceof Error && err.message && !err.message.startsWith("Request failed")) return err.message;
   return fallback;
 }
@@ -99,7 +101,6 @@ export function CartModal() {
 
   // Slot picker: the time is chosen first, then held when the customer taps Continue.
   const [pickedSlot, setPickedSlot] = useState<Slot | null>(null);
-  const { width: windowWidth } = useWindowDimensions();
 
   // Confirm + payment
   const idempotencyKey = useRef<string>(newIdempotencyKey());
@@ -212,8 +213,9 @@ export function CartModal() {
     setSlotsLoading(true);
     setSlotsError(null);
     try {
-      const { slots: live } = await api.availableSlots(primary.pkg.id, activeAddress.id);
-      const bookable = live.filter((s) => (s.remaining ?? 1) > 0);
+      // Fetch a week so a fully booked day doesn't leave fewer than 3 days to choose from.
+      const { slots: live } = await api.availableSlots(primary.pkg.id, activeAddress.id, 7);
+      const bookable = slotsForFirstDays(live.filter((s) => (s.remaining ?? 1) > 0));
       setSlots(bookable);
       const firstDay = groupSlotsByDay(bookable)[0]?.key ?? null;
       setSelectedDayKey((cur) =>
@@ -422,8 +424,6 @@ export function CartModal() {
   const slotDays = groupSlotsByDay(slots);
   const daySlots = slotDays.find((d) => d.key === selectedDayKey)?.slots ?? [];
   const daySlotGroups = groupSlotsByDayPart(daySlots);
-  // Three equal time pills per row: screen width minus page padding (2 × md) and two gaps.
-  const timePillWidth = Math.floor((windowWidth - spacing.md * 2 - TIME_GAP * 2) / 3);
 
   return (
     <Modal
@@ -663,7 +663,7 @@ export function CartModal() {
                     >
                       <Ionicons name="time-outline" size={18} color={colors.ink} />
                       <Text style={styles.bottomSlotText} numberOfLines={1}>
-                        {selectedSlot ? `${formatSlotDayLong(selectedSlot.start_at)} - ${formatSlotTime(selectedSlot.start_at)}` : ""}
+                        {selectedSlot ? `${formatSlotDayLong(selectedSlot.start_at)}, ${formatSlotRange(selectedSlot.start_at, selectedSlot.end_at)}` : ""}
                       </Text>
                       <Ionicons name="pencil-outline" size={16} color={colors.ink} />
                     </Pressable>
@@ -864,7 +864,7 @@ export function CartModal() {
                         <View style={styles.timeGrid}>
                           {group.slots.map((slot) => {
                             const isActive = pickedSlot?.id === slot.id;
-                            const label = formatSlotTime(slot.start_at);
+                            const label = formatSlotRange(slot.start_at, slot.end_at);
                             return (
                               <Pressable
                                 key={slot.id}
@@ -875,7 +875,6 @@ export function CartModal() {
                                 disabled={preparing}
                                 style={[
                                   styles.timePill,
-                                  { width: timePillWidth },
                                   isActive && styles.timePillSelected,
                                 ]}
                                 accessibilityRole="button"
@@ -901,9 +900,7 @@ export function CartModal() {
                       </Text>
                       <Text style={styles.slotSummaryValue} numberOfLines={1}>
                         {pickedSlot
-                          ? `${formatSlotTime(pickedSlot.start_at)}${
-                              pickedSlot.end_at ? ` – ${formatSlotTime(pickedSlot.end_at)}` : ""
-                            }`
+                          ? formatSlotRange(pickedSlot.start_at, pickedSlot.end_at)
                           : "No time selected"}
                       </Text>
                     </View>
@@ -950,7 +947,7 @@ export function CartModal() {
                     {formatSlotDayLong(confirmedBooking.slot.start_at)}
                   </Text>
                   <Text style={styles.confirmedCardSlot}>
-                    {formatSlotTime(confirmedBooking.slot.start_at)} – {formatSlotTime(confirmedBooking.slot.end_at)}
+                    {formatSlotRange(confirmedBooking.slot.start_at, confirmedBooking.slot.end_at)}
                   </Text>
                   <Text style={styles.confirmedCardAddress}>
                     {confirmedBooking.address?.line_1 || activeAddress?.line_1}
@@ -1588,8 +1585,10 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: TIME_GAP,
   },
+  // One time range per row, listed under Morning / Afternoon / Evening.
   timePill: {
-    height: 44,
+    width: "100%",
+    height: 48,
     borderRadius: radii.md,
     borderWidth: 1.5,
     borderColor: "#E2D9D0",
@@ -1602,7 +1601,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
   },
   timePillText: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: "600",
     color: colors.ink,
   },

@@ -269,11 +269,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       refreshAddresses();
       refreshProfile();
     });
+    // Login expired: sign out quietly and show the sign-in sheet, no error message.
+    // The cart closes first so the sign-in sheet isn't hidden behind it.
     const unsubscribe = onSessionExpired(() => {
       setUser(null);
       setTokens(null);
       setSavedAddresses([]);
       setSelectedAddressId("");
+      setIsCartOpen(false);
+      setIsAuthOpen(true);
     });
     return () => {
       mounted = false;

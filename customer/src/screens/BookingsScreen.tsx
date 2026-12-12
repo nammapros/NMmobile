@@ -16,7 +16,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api, ApiError } from "../api";
+import { api, ApiError, isSignInRequired } from "../api";
 import { getServiceImage } from "../assets";
 import { RazorpayCheckout, type RazorpayOrder, type RazorpaySuccess } from "../components/RazorpayCheckout";
 import { formatInr } from "../components/ServiceCard";
@@ -31,14 +31,12 @@ import {
   PROGRESS_STEPS,
   refundStatusLabel,
 } from "../utils/bookingStatus";
-import { formatSlotDayLong, formatSlotTime } from "../utils/checkout";
+import { formatSlotDayLong, formatSlotRange } from "../utils/checkout";
 import { CancellationPolicyModal } from "./CancellationPolicyModal";
 
 function slotSummary(b: Booking): string {
   if (!b.slot?.start_at) return "";
-  return `${formatSlotDayLong(b.slot.start_at)} · ${formatSlotTime(b.slot.start_at)}${
-    b.slot.end_at ? ` – ${formatSlotTime(b.slot.end_at)}` : ""
-  }`;
+  return `${formatSlotDayLong(b.slot.start_at)} · ${formatSlotRange(b.slot.start_at, b.slot.end_at)}`;
 }
 
 export function BookingsScreen() {
@@ -77,6 +75,7 @@ export function BookingsScreen() {
       const data = await api.bookings();
       setBookings(data.results ?? []);
     } catch (err) {
+      if (isSignInRequired(err)) return;
       setLoadError(
         err instanceof ApiError && err.message ? err.message : "Could not load your bookings. Pull to retry."
       );
@@ -115,8 +114,9 @@ export function BookingsScreen() {
     try {
       current = await api.booking(booking.id);
       setActiveTrackingBooking(current);
-    } catch {
+    } catch (err) {
       setCancelling(false);
+      if (isSignInRequired(err)) return;
       Alert.alert("Could not check the cancellation terms", "Please check your connection and try again.");
       return;
     }
@@ -140,10 +140,17 @@ export function BookingsScreen() {
   const confirmCancel = async (booking: Booking, acceptedFeePaise: number) => {
     setCancelling(true);
     try {
-      await api.cancelBooking(booking.id, booking.version ?? 1, acceptedFeePaise);
+      const result = await api.cancelBooking(booking.id, booking.version ?? 1, acceptedFeePaise);
       await reloadDetail(booking.id);
       notifyBookingsChanged();
+      Alert.alert(
+        "Booking cancelled",
+        (result?.refund_paise ?? 0) > 0
+          ? "Booking advance amount will be refunded within 3-7 days."
+          : `Booking ${booking.reference} has been cancelled.`
+      );
     } catch (err) {
+      if (isSignInRequired(err)) return;
       Alert.alert(
         "Could not cancel",
         err instanceof Error && err.message ? err.message : "Please try again or contact support."
@@ -169,6 +176,7 @@ export function BookingsScreen() {
     try {
       setPaymentOrder(await api.paymentOrder(booking.id));
     } catch (err) {
+      if (isSignInRequired(err)) return;
       Alert.alert("Payment unavailable", err instanceof Error && err.message ? err.message : "Please try again.");
     } finally {
       setPaying(false);
