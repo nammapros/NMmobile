@@ -26,6 +26,7 @@ import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
 import { CancellationPolicyModal } from "./CancellationPolicyModal";
 import { appAlert } from "../components/AppDialog";
+import { userMessage } from "../utils/errors";
 
 export function AccountScreen() {
   const {
@@ -96,7 +97,7 @@ export function AccountScreen() {
         setShowProfileModal(false);
         return;
       }
-      setProfileError(err?.message || "Could not save your profile. Please try again.");
+      setProfileError(userMessage(err, "Could not save your profile. Please try again."));
     } finally {
       setSavingProfile(false);
     }

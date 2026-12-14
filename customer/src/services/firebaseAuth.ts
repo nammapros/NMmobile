@@ -12,6 +12,7 @@
 import type { ConfirmationResult } from "@react-native-firebase/auth";
 import { api, type Tokens } from "../api";
 import { reportError } from "./monitoring";
+import { UserFacingError, userMessage } from "../utils/errors";
 import type { UserProfile } from "../types";
 import { formatIndianPhoneNumber, isValidIndianPhoneNumber } from "../utils/phone";
 
@@ -43,7 +44,7 @@ function firebase(): FirebaseAuthModule {
     return firebaseModule;
   } catch {
     firebaseModule = null;
-    throw new Error(SIGN_IN_UNAVAILABLE_MESSAGE);
+    throw new UserFacingError(SIGN_IN_UNAVAILABLE_MESSAGE);
   }
 }
 
@@ -68,29 +69,29 @@ const SETUP_ERROR_CODES = new Set([
   "auth/internal-error",
 ]);
 
-function friendlyFirebaseError(err: unknown, fallback: string): Error {
+function friendlyFirebaseError(err: unknown, fallback: string): UserFacingError {
   const code = (err as { code?: string } | null)?.code ?? "";
   switch (code) {
     case "auth/invalid-phone-number":
-      return new Error("Invalid mobile number. Please check and try again.");
+      return new UserFacingError("Invalid mobile number. Please check and try again.");
     case "auth/too-many-requests":
     case "auth/quota-exceeded":
-      return new Error("Too many attempts. Please try again after some time.");
+      return new UserFacingError("Too many attempts. Please try again after some time.");
     case "auth/invalid-verification-code":
-      return new Error("Incorrect 6-digit code. Please check and retry.");
+      return new UserFacingError("Incorrect 6-digit code. Please check and retry.");
     case "auth/session-expired":
     case "auth/code-expired":
-      return new Error("Verification code has expired. Please request a new OTP.");
+      return new UserFacingError("Verification code has expired. Please request a new OTP.");
     case "auth/network-request-failed":
-      return new Error("No internet connection. Please check your network and try again.");
+      return new UserFacingError("No internet connection. Please check your network and try again.");
   }
   // Setup problems and anything unexpected: keep the message friendly but show
   // the Firebase code so support can tell which setting is wrong.
   reportError(err, { where: "firebase-phone-auth", code });
-  const base = SETUP_ERROR_CODES.has(code)
-    ? "Sign-in is temporarily unavailable. Please contact support."
-    : fallback;
-  return new Error(code ? `${base} (Error: ${code})` : base);
+  // The Firebase code goes to crash reporting only; customers see plain wording.
+  return new UserFacingError(
+    SETUP_ERROR_CODES.has(code) ? "Sign-in is temporarily unavailable. Please try again later." : fallback
+  );
 }
 
 /**
@@ -101,7 +102,7 @@ function friendlyFirebaseError(err: unknown, fallback: string): Error {
 export async function sendFirebaseOtp(rawPhone: string, forceResend = false): Promise<SendOtpResult> {
   const phoneNumber = formatIndianPhoneNumber(rawPhone);
   if (!isValidIndianPhoneNumber(phoneNumber)) {
-    throw new Error("Please enter a valid 10-digit Indian mobile number.");
+    throw new UserFacingError("Please enter a valid 10-digit Indian mobile number.");
   }
   try {
     const fb = firebase();
@@ -130,12 +131,8 @@ async function exchangeWithBackend(idToken: string): Promise<{ tokens: Tokens; p
   try {
     result = await api.firebaseAuth(idToken);
   } catch (err) {
-    const message = err instanceof Error && err.message ? err.message : "";
-    throw new Error(
-      message && !message.startsWith("Request failed")
-        ? message
-        : "We couldn't sign you in right now. Please try again in a moment."
-    );
+    // Never show the server's wording; a dropped connection gets its own message.
+    throw new UserFacingError(userMessage(err, "We couldn't sign you in right now. Please try again in a moment."));
   } finally {
     // The NammaPros backend session is the source of truth; drop the Firebase session.
     try {
@@ -146,7 +143,7 @@ async function exchangeWithBackend(idToken: string): Promise<{ tokens: Tokens; p
     }
   }
   if (!result?.access || !result?.refresh) {
-    throw new Error("We couldn't sign you in right now. Please try again in a moment.");
+    throw new UserFacingError("We couldn't sign you in right now. Please try again in a moment.");
   }
   return {
     tokens: { access: result.access, refresh: result.refresh },
@@ -164,7 +161,7 @@ export async function authenticateWithFirebaseOtp(
 ): Promise<{ tokens: Tokens; profile: UserProfile }> {
   const cleanCode = code.replace(/\D/g, "");
   if (cleanCode.length !== 6) {
-    throw new Error("Please enter the complete 6-digit verification code.");
+    throw new UserFacingError("Please enter the complete 6-digit verification code.");
   }
 
   let idToken: string | undefined;
@@ -174,7 +171,7 @@ export async function authenticateWithFirebaseOtp(
     idToken = await alreadySignedIn.getIdToken();
   } else {
     if (!pendingConfirmation) {
-      throw new Error("Your verification session expired. Please request a new OTP.");
+      throw new UserFacingError("Your verification session expired. Please request a new OTP.");
     }
     try {
       const credential = await pendingConfirmation.confirm(cleanCode);
@@ -184,7 +181,7 @@ export async function authenticateWithFirebaseOtp(
     }
   }
   if (!idToken) {
-    throw new Error("Verification failed. Please request a new OTP.");
+    throw new UserFacingError("Verification failed. Please request a new OTP.");
   }
   pendingConfirmation = null;
   return exchangeWithBackend(idToken);
@@ -213,7 +210,9 @@ export function listenForAutoVerification(
       .getIdToken()
       .then(exchangeWithBackend)
       .then(onVerified)
-      .catch((err: unknown) => onError(err instanceof Error ? err : new Error(String(err))));
+      .catch((err: unknown) =>
+        onError(err instanceof UserFacingError ? err : new UserFacingError(userMessage(err, "Sign-in failed. Please try again.")))
+      );
   });
 }
 

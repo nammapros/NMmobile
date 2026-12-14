@@ -17,6 +17,8 @@ import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
 import { appAlert } from "../components/AppDialog";
+import { api, isSignInRequired } from "../api";
+import { userMessage } from "../utils/errors";
 
 export function RatingModal() {
   const {
@@ -24,6 +26,7 @@ export function RatingModal() {
     setIsRatingModalOpen,
     ratingBooking,
     setRatingBooking,
+    notifyBookingsChanged,
   } = useApp();
 
   const [rating, setRating] = useState(5);
@@ -32,19 +35,27 @@ export function RatingModal() {
 
   if (!isRatingModalOpen || !ratingBooking) return null;
 
-  const handleSubmit = () => {
+  // Sends the review to the backend; "Thank you" only after it is saved.
+  const handleSubmit = async () => {
+    if (submitted || !ratingBooking) return;
     setSubmitted(true);
-    setTimeout(() => {
-      appAlert(
-        "Thank You!",
-        "Your review has been submitted successfully. We appreciate your feedback!"
-      );
-      setSubmitted(false);
+    try {
+      await api.submitReview(ratingBooking.id, rating, comment.trim());
+      notifyBookingsChanged();
       setComment("");
       setRating(5);
       setIsRatingModalOpen(false);
       setRatingBooking(null);
-    }, 400);
+      appAlert("Thank You!", "Your review has been submitted. We appreciate your feedback!");
+    } catch (err) {
+      if (isSignInRequired(err)) {
+        setIsRatingModalOpen(false);
+        return;
+      }
+      appAlert("Couldn't submit your review", userMessage(err, "Please try again in a moment."));
+    } finally {
+      setSubmitted(false);
+    }
   };
 
   const getBookingThumb = (name?: string) => {

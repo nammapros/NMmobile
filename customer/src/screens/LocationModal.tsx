@@ -20,6 +20,7 @@ import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
 import type { LocationSuggestion, ResolvedLocation } from "../types";
+import { userMessage } from "../utils/errors";
 
 /** Cities NammaPros serves, for a quick pick without searching. */
 const CITY_PICKS = [
@@ -27,9 +28,8 @@ const CITY_PICKS = [
   { city: "Coimbatore", pincode: "641001", subtitle: "Tamil Nadu" },
 ];
 
-function errorText(err: unknown, fallback: string): string {
-  return err instanceof Error && err.message && !err.message.startsWith("Request failed") ? err.message : fallback;
-}
+/** Never shows server or system wording (see utils/errors). */
+const errorText = (err: unknown, fallback: string): string => userMessage(err, fallback);
 
 export function LocationModal() {
   const {

@@ -15,7 +15,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api, ApiError, isSignInRequired } from "../api";
+import { api, isSignInRequired } from "../api";
 import { getServiceImage } from "../assets";
 import { RazorpayCheckout, type RazorpayOrder, type RazorpaySuccess } from "../components/RazorpayCheckout";
 import { formatInr } from "../components/ServiceCard";
@@ -33,6 +33,7 @@ import {
 import { formatSlotDayLong, formatSlotRange } from "../utils/checkout";
 import { CancellationPolicyModal } from "./CancellationPolicyModal";
 import { appAlert } from "../components/AppDialog";
+import { userMessage } from "../utils/errors";
 
 function slotSummary(b: Booking): string {
   if (!b.slot?.start_at) return "";
@@ -77,7 +78,7 @@ export function BookingsScreen() {
     } catch (err) {
       if (isSignInRequired(err)) return;
       setLoadError(
-        err instanceof ApiError && err.message ? err.message : "Could not load your bookings. Pull to retry."
+        userMessage(err, "Could not load your bookings. Pull down to try again.")
       );
     } finally {
       setLoading(false);
@@ -153,7 +154,7 @@ export function BookingsScreen() {
       if (isSignInRequired(err)) return;
       appAlert(
         "Could not cancel",
-        err instanceof Error && err.message ? err.message : "Please try again or contact support."
+        userMessage(err, "Please try again or contact support.")
       );
     } finally {
       setCancelling(false);
@@ -177,7 +178,7 @@ export function BookingsScreen() {
       setPaymentOrder(await api.paymentOrder(booking.id));
     } catch (err) {
       if (isSignInRequired(err)) return;
-      appAlert("Payment unavailable", err instanceof Error && err.message ? err.message : "Please try again.");
+      appAlert("Payment unavailable", userMessage(err, "Payment couldn't start right now. Please try again."));
     } finally {
       setPaying(false);
     }

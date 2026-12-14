@@ -19,12 +19,12 @@ import { api, isSignInRequired } from "../api";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
 import type { Address, LocationSuggestion, ResolvedLocation } from "../types";
+import { userMessage } from "../utils/errors";
 
 const LABELS = ["Home", "Work", "Other"];
 
-function errorText(err: unknown, fallback: string): string {
-  return err instanceof Error && err.message && !err.message.startsWith("Request failed") ? err.message : fallback;
-}
+/** Never shows server or system wording (see utils/errors). */
+const errorText = (err: unknown, fallback: string): string => userMessage(err, fallback);
 
 interface Props {
   visible: boolean;

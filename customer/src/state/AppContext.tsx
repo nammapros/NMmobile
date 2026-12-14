@@ -12,6 +12,7 @@ import {
   updateStoredProfile,
   type Tokens,
 } from "../api";
+import { UserFacingError, userMessage } from "../utils/errors";
 import type {
   Address,
   Booking,
@@ -251,7 +252,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setCatalog(data);
     } catch (err: any) {
       if (!catalog) {
-        setCatalogError(err.message || "Failed to load services. Please check your network.");
+        setCatalogError(userMessage(err, "Couldn't load services. Please try again."));
       }
     } finally {
       setLoadingCatalog(false);
@@ -345,7 +346,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateProfile = async (changes: { name?: string; email?: string }) => {
     const base = getCurrentProfile();
-    if (!base) throw new Error("Please sign in to continue.");
+    if (!base) throw new UserFacingError("Please sign in to continue.");
     const me = await api.updateMe({
       ...(changes.name !== undefined ? { full_name: changes.name } : {}),
       ...(changes.email !== undefined ? { email: changes.email } : {}),

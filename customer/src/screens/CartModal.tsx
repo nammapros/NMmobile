@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, ApiError, isSignInRequired } from "../api";
+import { userMessage } from "../utils/errors";
 import { getServiceListImage } from "../assets";
 import { AddressFormModal } from "../components/AddressFormModal";
 import { InAppPageModal, type InAppPage } from "../components/InAppPageModal";
@@ -43,8 +44,7 @@ export type CheckoutStep = "cart" | "slot" | "confirmed";
 /** Message to show for an error, or null when the app is already asking the customer to sign in again. */
 function errorMessage(err: unknown, fallback: string): string | null {
   if (isSignInRequired(err)) return null;
-  if (err instanceof Error && err.message && !err.message.startsWith("Request failed")) return err.message;
-  return fallback;
+  return userMessage(err, fallback);
 }
 
 const TIME_GAP = 10;
@@ -236,7 +236,7 @@ export function CartModal() {
     try {
       const coverage = await api.serviceability(primary.pkg.id, activeAddress.id);
       if (!coverage.supported) {
-        setSlotsError(coverage.reason ?? "This address is outside our service areas for now.");
+        setSlotsError("Sorry, we don't offer this service at this address yet.");
         return;
       }
       if (hold) await api.releaseHold(hold.id).catch(() => undefined);
@@ -336,7 +336,7 @@ export function CartModal() {
     setPaymentOrder(null);
     setPayNote(
       failure
-        ? `${failure} You can try again.`
+        ? failure
         : "Payment not completed. Tap the pay button to try again."
     );
   };

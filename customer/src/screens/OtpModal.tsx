@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
 import { appAlert } from "../components/AppDialog";
+import { userMessage } from "../utils/errors";
 
 export function OtpModal() {
   const insets = useSafeAreaInsets();
@@ -90,7 +91,7 @@ export function OtpModal() {
       (session) => {
         completeSignIn(session);
       },
-      (err) => setErrorMessage(err.message)
+      (err) => setErrorMessage(userMessage(err, "Sign-in failed. Please try again."))
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthOpen, step]);
@@ -137,7 +138,7 @@ export function OtpModal() {
       setStep("otp");
       setOtpCode("");
     } catch (err: any) {
-      setErrorMessage(err.message || "Could not send verification code. Please try again.");
+      setErrorMessage(userMessage(err, "Could not send the verification code. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -156,7 +157,7 @@ export function OtpModal() {
     try {
       await completeSignIn(await authenticateWithFirebaseOtp(code));
     } catch (err: any) {
-      setErrorMessage(err.message || "Invalid verification code. Please check and try again.");
+      setErrorMessage(userMessage(err, "Could not verify the code. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -184,7 +185,7 @@ export function OtpModal() {
       setInfoMessage(`A new code has been sent to ${formatIndianPhoneNumber(phoneNumber)}.`);
       otpInputRef.current?.focus();
     } catch (err: any) {
-      setErrorMessage(err.message || "Could not resend the code. Please try again.");
+      setErrorMessage(userMessage(err, "Could not resend the code. Please try again."));
     } finally {
       setResending(false);
     }

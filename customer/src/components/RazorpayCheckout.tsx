@@ -73,7 +73,8 @@ export function RazorpayCheckout({
     options.modal = { ondismiss: function () { send({ type: "dismiss" }); }, escape: false };
     var rzp = new Razorpay(options);
     rzp.on("payment.failed", function (r) {
-      send({ type: "failed", message: (r && r.error && r.error.description) || "Payment failed." });
+      // The provider's own error text is not shown to customers.
+      send({ type: "failed", message: "Payment didn't go through. Please try again or use another payment method." });
     });
     rzp.open();
   } catch (e) {
