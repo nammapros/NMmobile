@@ -2,7 +2,6 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -26,6 +25,7 @@ import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
+import { appAlert } from "../components/AppDialog";
 
 export function OtpModal() {
   const insets = useSafeAreaInsets();
@@ -62,7 +62,7 @@ export function OtpModal() {
   const completeSignIn = async (session: { tokens: Tokens; profile: UserProfile }) => {
     await signIn(session.tokens, session.profile);
     setIsAuthOpen(false);
-    Alert.alert(
+    appAlert(
       "Welcome to NammaPros!",
       `You are signed in with ${formatIndianPhoneNumber(session.profile.phone_e164)}.`
     );

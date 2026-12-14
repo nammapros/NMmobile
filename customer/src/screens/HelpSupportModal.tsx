@@ -1,7 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useState } from "react";
 import {
-  Alert,
   Linking,
   Modal,
   Platform,
@@ -17,6 +16,7 @@ import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { SUPPORT } from "../config";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
+import { appAlert } from "../components/AppDialog";
 
 const FAQS = [
   {
@@ -46,7 +46,7 @@ export function HelpSupportModal() {
   const handleEmail = () => {
     const subject = encodeURIComponent("Help with NammaPros app");
     Linking.openURL(`mailto:${SUPPORT.email}?subject=${subject}`).catch(() => {
-      Alert.alert("Email Support", `Write to us at ${SUPPORT.email}`);
+      appAlert("Email Support", `Write to us at ${SUPPORT.email}`);
     });
   };
 

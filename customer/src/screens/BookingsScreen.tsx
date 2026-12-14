@@ -2,7 +2,6 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Linking,
   Modal,
@@ -33,6 +32,7 @@ import {
 } from "../utils/bookingStatus";
 import { formatSlotDayLong, formatSlotRange } from "../utils/checkout";
 import { CancellationPolicyModal } from "./CancellationPolicyModal";
+import { appAlert } from "../components/AppDialog";
 
 function slotSummary(b: Booking): string {
   if (!b.slot?.start_at) return "";
@@ -104,7 +104,7 @@ export function BookingsScreen() {
 
   const handleCallTechnician = (phone?: string) => {
     if (!phone) return;
-    Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call professional", phone));
+    Linking.openURL(`tel:${phone}`).catch(() => appAlert("Call professional", phone));
   };
 
   // Re-read the booking first: the charge depends on how close the slot is.
@@ -117,17 +117,17 @@ export function BookingsScreen() {
     } catch (err) {
       setCancelling(false);
       if (isSignInRequired(err)) return;
-      Alert.alert("Could not check the cancellation terms", "Please check your connection and try again.");
+      appAlert("Could not check the cancellation terms", "Please check your connection and try again.");
       return;
     }
     setCancelling(false);
     const terms = current.cancellation;
     if (!current.can_cancel) {
-      Alert.alert("Can't cancel in the app", terms?.message ?? "Please contact support.");
+      appAlert("Can't cancel in the app", terms?.message ?? "Please contact support.");
       return;
     }
     const fee = terms?.fee_paise ?? 0;
-    Alert.alert(
+    appAlert(
       "Cancel booking?",
       [`Booking ${current.reference} will be cancelled.`, terms?.message].filter(Boolean).join("\n\n"),
       [
@@ -143,7 +143,7 @@ export function BookingsScreen() {
       const result = await api.cancelBooking(booking.id, booking.version ?? 1, acceptedFeePaise);
       await reloadDetail(booking.id);
       notifyBookingsChanged();
-      Alert.alert(
+      appAlert(
         "Booking cancelled",
         (result?.refund_paise ?? 0) > 0
           ? "Booking advance amount will be refunded within 3-7 days."
@@ -151,7 +151,7 @@ export function BookingsScreen() {
       );
     } catch (err) {
       if (isSignInRequired(err)) return;
-      Alert.alert(
+      appAlert(
         "Could not cancel",
         err instanceof Error && err.message ? err.message : "Please try again or contact support."
       );
@@ -177,7 +177,7 @@ export function BookingsScreen() {
       setPaymentOrder(await api.paymentOrder(booking.id));
     } catch (err) {
       if (isSignInRequired(err)) return;
-      Alert.alert("Payment unavailable", err instanceof Error && err.message ? err.message : "Please try again.");
+      appAlert("Payment unavailable", err instanceof Error && err.message ? err.message : "Please try again.");
     } finally {
       setPaying(false);
     }
@@ -192,7 +192,7 @@ export function BookingsScreen() {
     const latest = await reloadDetail(booking.id);
     setPaying(false);
     if (latest?.status === "AWAITING_PAYMENT") {
-      Alert.alert("Confirming payment", "We're confirming your payment. Please don't pay again yet.");
+      appAlert("Confirming payment", "We're confirming your payment. Please don't pay again yet.");
     }
   };
 
@@ -614,7 +614,7 @@ export function BookingsScreen() {
             onSuccess={handlePaymentSuccess}
             onDismiss={(failure) => {
               setPaymentOrder(null);
-              if (failure) Alert.alert("Payment not completed", failure);
+              if (failure) appAlert("Payment not completed", failure);
             }}
           />
         </Modal>

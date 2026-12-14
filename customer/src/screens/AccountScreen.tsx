@@ -2,7 +2,6 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   Modal,
   Platform,
@@ -26,6 +25,7 @@ import type { Address } from "../types";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
 import { CancellationPolicyModal } from "./CancellationPolicyModal";
+import { appAlert } from "../components/AppDialog";
 
 export function AccountScreen() {
   const {
@@ -122,7 +122,7 @@ export function AccountScreen() {
       .join("\n");
     const mailto = `mailto:${SUPPORT.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
-    Alert.alert(
+    appAlert(
       "Request account deletion?",
       `We'll open your email app with a deletion request addressed to ${SUPPORT.email}. Send the email and our team will delete your account and personal data. Bookings that are in progress or have pending dues must be completed first.`,
       [
@@ -132,7 +132,7 @@ export function AccountScreen() {
           style: "destructive",
           onPress: () => {
             Linking.openURL(mailto).catch(() =>
-              Alert.alert(
+              appAlert(
                 "No email app found",
                 `Please email ${SUPPORT.email} with the subject "${subject}" and include your registered mobile number.`
               )
@@ -263,7 +263,7 @@ export function AccountScreen() {
             onPress={() =>
               Linking.openURL(
                 `mailto:${SUPPORT.email}?subject=${encodeURIComponent("Help with NammaPros app")}`
-              ).catch(() => Alert.alert("No email app found", `Please email us at ${SUPPORT.email}.`))
+              ).catch(() => appAlert("No email app found", `Please email us at ${SUPPORT.email}.`))
             }
             style={styles.menuItem}
             accessibilityRole="button"
@@ -397,7 +397,7 @@ export function AccountScreen() {
         {Boolean(user) && (
           <Pressable
             onPress={() => {
-              Alert.alert("Sign Out", "Are you sure you want to sign out?", [
+              appAlert("Sign Out", "Are you sure you want to sign out?", [
                 { text: "Cancel", style: "cancel" },
                 { text: "Sign Out", style: "destructive", onPress: signOut },
               ]);

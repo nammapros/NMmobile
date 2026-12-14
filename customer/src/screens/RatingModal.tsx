@@ -1,7 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useState } from "react";
 import {
-  Alert,
   Image,
   Modal,
   Platform,
@@ -17,6 +16,7 @@ import { getServiceImage } from "../assets";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
+import { appAlert } from "../components/AppDialog";
 
 export function RatingModal() {
   const {
@@ -35,7 +35,7 @@ export function RatingModal() {
   const handleSubmit = () => {
     setSubmitted(true);
     setTimeout(() => {
-      Alert.alert(
+      appAlert(
         "Thank You!",
         "Your review has been submitted successfully. We appreciate your feedback!"
       );

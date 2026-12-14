@@ -1,8 +1,9 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import React from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
+import { appAlert } from "./AppDialog";
 
 export function Header() {
   const {
@@ -16,7 +17,7 @@ export function Header() {
   } = useApp();
 
   const handleNotifications = () => {
-    Alert.alert(
+    appAlert(
       "Notifications",
       "No new notifications. You'll receive live status updates here when your technician is dispatched."
     );

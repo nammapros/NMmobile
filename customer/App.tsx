@@ -29,6 +29,7 @@ import { ErrorBoundary } from "./src/components/ErrorBoundary";
 import { initMonitoring, setMonitoringUser, wrapRoot } from "./src/services/monitoring";
 import { AppProvider, useApp } from "./src/state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "./src/theme";
+import { AppDialogHost } from "./src/components/AppDialog";
 
 initMonitoring();
 
@@ -120,6 +121,8 @@ function MainNavigator() {
         <IntroModal />
         <RatingModal />
         <HelpSupportModal />
+        {/* Last, so app dialogs show above every other screen */}
+        <AppDialogHost />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
