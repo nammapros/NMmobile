@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { AppState, Linking, View } from "react-native";
+import { AppState, View } from "react-native";
 import { api, type Wallet as WalletData } from "../api";
+import { useInAppPayment } from "../payment";
 import { useI18n, type TextKey } from "../i18n";
 import { Button, Card, color, H2, Header, Icon, LangToggle, Muted, Notice, Screen, Txt, useBack } from "../ui";
 import { rupees } from "./Home";
@@ -14,7 +15,6 @@ export function Wallet({ onBack }: { onBack: () => void }) {
   const { t, lang } = useI18n();
   const [wallet, setWallet] = useState<WalletData | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   useBack(onBack);
 
   const load = useCallback(async () => {
@@ -27,25 +27,20 @@ export function Wallet({ onBack }: { onBack: () => void }) {
     return () => sub.remove();
   }, [load]);
 
-  const recharge = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      const { payment_url } = await api.rechargeWallet();
-      await Linking.openURL(payment_url);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t("retry"));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const pay = useInAppPayment(() => void load(), t("rechargeWallet"));
 
   const locale = lang === "ta" ? "ta-IN" : "en-IN";
   const low = wallet && wallet.balance_paise < wallet.low_balance_paise;
 
   return (
     <Screen header={<Header title={t("wallet")} onBack={onBack} right={<LangToggle />} />}
-      footer={<Button title={t("rechargeWallet")} icon="add-circle-outline" busy={busy} onPress={() => void recharge()} />}>
+      footer={<>
+        {pay.paid ? <Notice text={t("rechargeDone")} /> : null}
+        {pay.openedInBrowser ? <Notice tone="info" text={t("paidCheck")} /> : null}
+        <Notice tone="error" text={pay.error} />
+        <Button title={wallet?.recharge_paise ? `${t("rechargeWallet")} · ${rupees(wallet.recharge_paise)}` : t("rechargeWallet")}
+          icon="add-circle-outline" busy={pay.busy} onPress={() => void pay.start("recharge")} />
+      </>}>
       <Card style={{ alignItems: "center", backgroundColor: color.rose, borderColor: color.rose, paddingVertical: 24 }}>
         <Icon name="wallet" size={44} />
         <Txt style={{ fontSize: 16, fontWeight: "500" }}>{t("availableBalance")}</Txt>
@@ -78,6 +73,7 @@ export function Wallet({ onBack }: { onBack: () => void }) {
           </Card>
         );
       })}
+      {pay.checkout}
     </Screen>
   );
 }

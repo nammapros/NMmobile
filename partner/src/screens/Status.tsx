@@ -5,6 +5,7 @@ import { AccountActions } from "../account";
 import { api, type JoiningFee, type Profile } from "../api";
 import { DOC_KIND, pickImage, withRetry, type DocKey, type Docs } from "../photos";
 import { PickSheet } from "../pickSheet";
+import { useInAppPayment } from "../payment";
 import { DOC_SECTIONS, TileRow, type DocSlot } from "./Join";
 import { errorText } from "./Auth";
 import { SUPPORT_WHATSAPP, useWalletEnabled } from "../config";
@@ -61,24 +62,9 @@ export function ReviewScreen(props: Common & { note?: string }) {
 export function FeeScreen({ fee, ...props }: Common & { fee: JoiningFee }) {
   const { t } = useI18n();
   const walletOn = useWalletEnabled();
-  const [paying, setPaying] = useState(false);
-  const [opened, setOpened] = useState(false);
-  const [error, setError] = useState("");
   useRefreshOnReturn(props.onRefresh);
-
-  const pay = async () => {
-    setPaying(true);
-    setError("");
-    try {
-      const { payment_url } = walletOn ? await api.rechargeWallet() : await api.joiningFeeLink();
-      await Linking.openURL(payment_url);
-      setOpened(true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t("retry"));
-    } finally {
-      setPaying(false);
-    }
-  };
+  // Paid inside the app (Razorpay Checkout); the server checks the payment, then the next screen follows.
+  const pay = useInAppPayment(props.onRefresh, walletOn ? t("rechargeWallet") : t("feeTitle"));
 
   return (
     <Screen header={<Header logo right={<LangToggle />} />}>
@@ -97,14 +83,15 @@ export function FeeScreen({ fee, ...props }: Common & { fee: JoiningFee }) {
           </>
         )}
       </Card>
-      <Notice tone="error" text={error} />
-      {opened ? <Notice tone="info" text={t("paidCheck")} /> : null}
+      <Notice tone="error" text={pay.error} />
+      {pay.openedInBrowser ? <Notice tone="info" text={t("paidCheck")} /> : null}
       {fee.online_available ? (
         <Button title={walletOn ? t("rechargeWallet") : `${t("payOnline")} ${rupees(fee.amount_paise)}`}
-          icon="card-outline" busy={paying} onPress={() => void pay()} />
+          icon="card-outline" busy={pay.busy || props.busy} onPress={() => void pay.start(walletOn ? "recharge" : "fee")} />
       ) : <Notice tone="warn" text={t("feeOffline")} />}
       <Muted center>{t("paySecure")}</Muted>
       <Footer {...props} />
+      {pay.checkout}
     </Screen>
   );
 }

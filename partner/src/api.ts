@@ -2,6 +2,7 @@ import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { setWalletEnabled } from "./config";
+import type { RazorpayOrder, RazorpaySuccess } from "./razorpayTypes";
 import { firebasePhone } from "./firebasePhone";
 
 /** Backend: the NammaPros Django API. Set EXPO_PUBLIC_API_BASE_URL to point a dev build at a local server. */
@@ -310,6 +311,12 @@ export const api = {
       throw e;
     }
   },
+  /** In-app checkout: a Razorpay order for one recharge, then the server checks the payment and credits it. */
+  rechargeOrder: () => request<RazorpayOrder>("/technicians/wallet/recharge/order/", "POST", {}),
+  verifyRecharge: (result: RazorpaySuccess) => request<Wallet>("/technicians/wallet/recharge/verify/", "POST", result),
+  /** In-app checkout for the joining fee (while the wallet is off). */
+  joiningFeeOrder: () => request<RazorpayOrder>("/technicians/joining-fee/order/", "POST", {}),
+  verifyJoiningFee: (result: RazorpaySuccess) => request<JoiningFee>("/technicians/joining-fee/verify/", "POST", result),
   rechargeWallet: () => request<{ id: string; amount_paise: number; payment_url: string }>("/technicians/wallet/recharge/", "POST", {}),
 
   // Signed in
