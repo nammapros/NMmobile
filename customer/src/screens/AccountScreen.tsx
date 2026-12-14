@@ -169,8 +169,8 @@ export function AccountScreen() {
             <Text style={styles.avatarInitials}>{user ? initials || "NP" : "NP"}</Text>
           </View>
           <View style={styles.profileTextWrap}>
-            <Text style={styles.profileName} numberOfLines={1}>{displayName}</Text>
-            <Text style={styles.profilePhone}>{displayPhone}</Text>
+            <Text style={styles.profileName} numberOfLines={2}>{displayName}</Text>
+            <Text style={styles.profilePhone} numberOfLines={user ? 1 : 2}>{displayPhone}</Text>
             {Boolean(user?.email) && (
               <Text style={styles.profilePhone} numberOfLines={1}>{user?.email}</Text>
             )}
@@ -275,7 +275,9 @@ export function AccountScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.menuItemText}>Email Support</Text>
-                <Text style={styles.menuItemSub} numberOfLines={1}>{SUPPORT.email}</Text>
+                <Text style={styles.menuItemSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  {SUPPORT.email}
+                </Text>
               </View>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
@@ -382,7 +384,9 @@ export function AccountScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.menuItemText}>Request account deletion</Text>
-                <Text style={styles.menuItemSub} numberOfLines={1}>By email to {SUPPORT.email}</Text>
+                <Text style={styles.menuItemSub} numberOfLines={2}>
+                  By email to {SUPPORT.email}
+                </Text>
               </View>
             </View>
             <Ionicons name="mail-outline" size={18} color={colors.muted} />
@@ -672,10 +676,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: colors.surface,
     borderRadius: radii.xl,
-    padding: spacing.lg,
+    padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.borderLight,
-    gap: spacing.md,
+    gap: spacing.sm + 2,
     shadowColor: colors.ink,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
@@ -683,9 +687,9 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   avatarCircle: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
@@ -697,6 +701,7 @@ const styles = StyleSheet.create({
   },
   profileTextWrap: {
     flex: 1,
+    minWidth: 0,
   },
   profileName: {
     fontSize: 17,
@@ -896,10 +901,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.borderLight,
   },
+  // Takes the row's free space and lets long labels wrap before the arrow.
   menuItemLeft: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
+    marginRight: spacing.sm,
   },
   menuIconCircle: {
     width: 36,
@@ -910,6 +919,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   menuItemText: {
+    flexShrink: 1,
     fontSize: 15,
     fontWeight: "600",
     color: colors.ink,

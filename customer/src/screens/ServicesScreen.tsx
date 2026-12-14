@@ -359,7 +359,7 @@ export function ServicesScreen() {
           <Ionicons name="arrow-back" size={22} color={colors.ink} />
         </Pressable>
 
-        <Text style={styles.headerTitle} numberOfLines={1}>
+        <Text style={styles.headerTitle} numberOfLines={2}>
           {selectedCategorySlug && currentCategory
             ? currentCategory.label
             : "All Services"}
@@ -774,9 +774,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   headerCircleBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: "center",
@@ -794,7 +794,9 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     flex: 1,
-    fontSize: 20,
+    minWidth: 0,
+    fontSize: 18,
+    lineHeight: 22,
     fontWeight: "700",
     color: colors.ink,
   },

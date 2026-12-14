@@ -498,7 +498,7 @@ export function CartModal() {
                             fadeDuration={0}
                           />
                           <View style={styles.cartItemDetails}>
-                            <Text style={styles.cartItemTitle} numberOfLines={2}>
+                            <Text style={styles.cartItemTitle} numberOfLines={3}>
                               {item.service.name}
                             </Text>
                             {Boolean(item.pkg.name) && (

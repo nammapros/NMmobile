@@ -296,7 +296,7 @@ export function BookingsScreen() {
                           {statusLabel}
                         </Text>
                       </View>
-                      <Text style={styles.bookingServiceTitle} numberOfLines={1}>
+                      <Text style={styles.bookingServiceTitle} numberOfLines={2}>
                         {booking.service}
                       </Text>
                       <View style={styles.bookingMetaRow}>
@@ -307,7 +307,7 @@ export function BookingsScreen() {
                       </View>
                       <View style={styles.bookingMetaRow}>
                         <Ionicons name="calendar-outline" size={13} color={colors.muted} />
-                        <Text style={styles.bookingMetaText} numberOfLines={1}>
+                        <Text style={styles.bookingMetaText} numberOfLines={2}>
                           {slotSummary(booking)}
                         </Text>
                       </View>
@@ -394,18 +394,35 @@ export function BookingsScreen() {
                       const active = idx === progress && !done;
                       return (
                         <React.Fragment key={label}>
-                          {idx > 0 && (
-                            <View style={[styles.stepLine, idx <= progress && styles.stepLineDone]} />
-                          )}
                           <View style={styles.stepperStepItem}>
-                            <View style={[styles.stepDot, done && styles.stepDotDone, active && styles.stepDotActive]}>
-                              <Ionicons
-                                name={done || active ? "checkmark" : "time"}
-                                size={11}
-                                color={done || active ? colors.white : colors.muted}
+                            {/* Each step owns its half of the connecting line, so labels get the full column width. */}
+                            <View style={styles.stepDotRow}>
+                              <View
+                                style={[
+                                  styles.stepLine,
+                                  idx === 0 && styles.stepLineHidden,
+                                  idx <= progress && styles.stepLineDone,
+                                ]}
+                              />
+                              <View style={[styles.stepDot, done && styles.stepDotDone, active && styles.stepDotActive]}>
+                                <Ionicons
+                                  name={done || active ? "checkmark" : "time"}
+                                  size={11}
+                                  color={done || active ? colors.white : colors.muted}
+                                />
+                              </View>
+                              <View
+                                style={[
+                                  styles.stepLine,
+                                  idx === PROGRESS_STEPS.length - 1 && styles.stepLineHidden,
+                                  idx < progress && styles.stepLineDone,
+                                ]}
                               />
                             </View>
-                            <Text style={done ? styles.stepLabelDone : active ? styles.stepLabelActive : styles.stepLabel}>
+                            <Text
+                              style={done ? styles.stepLabelDone : active ? styles.stepLabelActive : styles.stepLabel}
+                              numberOfLines={2}
+                            >
                               {label}
                             </Text>
                           </View>
@@ -416,11 +433,27 @@ export function BookingsScreen() {
                 )}
 
                 {Boolean(detail.start_otp_code) && !isClosedBooking(detail.status) && (
-                  <View style={styles.onTheWayBanner}>
-                    <Ionicons name="key-outline" size={20} color={colors.primary} />
-                    <Text style={styles.onTheWayText}>
-                      Share start code {detail.start_otp_code} with the professional when they arrive.
-                    </Text>
+                  <View
+                    style={extra.otpCard}
+                    accessible
+                    accessibilityLabel={`Start code ${String(detail.start_otp_code).split("").join(" ")}. Share it with the professional when they arrive.`}
+                  >
+                    <View style={extra.otpHeader}>
+                      <Ionicons name="key-outline" size={18} color={colors.primary} />
+                      <Text style={extra.otpLabel}>Start code</Text>
+                    </View>
+                    <View style={extra.otpDigits}>
+                      {String(detail.start_otp_code)
+                        .split("")
+                        .map((digit, i) => (
+                          <View key={i} style={extra.otpDigitBox}>
+                            <Text style={extra.otpDigit} allowFontScaling={false}>
+                              {digit}
+                            </Text>
+                          </View>
+                        ))}
+                    </View>
+                    <Text style={extra.otpHint}>Share this code with the professional when they arrive.</Text>
                   </View>
                 )}
 
@@ -430,8 +463,10 @@ export function BookingsScreen() {
                       <View style={styles.technicianAvatarCircle}>
                         <Ionicons name="person" size={22} color={colors.primary} />
                       </View>
-                      <View>
-                        <Text style={styles.technicianName}>{detail.technician.name}</Text>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.technicianName} numberOfLines={2}>
+                          {detail.technician.name}
+                        </Text>
                         <Text style={styles.technicianRole}>
                           Service Professional
                           {detail.technician.rating ? ` · ${detail.technician.rating} ★` : ""}
@@ -603,6 +638,31 @@ const extra = StyleSheet.create({
     justifyContent: "center",
   },
   cancelBtnText: { color: colors.primary, fontWeight: "800", fontSize: 15 },
+  otpCard: {
+    marginTop: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
+    alignItems: "center",
+    gap: 10,
+  },
+  otpHeader: { flexDirection: "row", alignItems: "center", gap: 6 },
+  otpLabel: { fontSize: 13, fontWeight: "800", color: colors.primary, letterSpacing: 0.5, textTransform: "uppercase" },
+  otpDigits: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 },
+  otpDigitBox: {
+    width: 44,
+    height: 54,
+    borderRadius: radii.md,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  otpDigit: { fontSize: 28, fontWeight: "900", color: colors.ink },
+  otpHint: { fontSize: 13, color: colors.inkSecondary, textAlign: "center", lineHeight: 18 },
 });
 
 const styles = StyleSheet.create({
@@ -839,19 +899,29 @@ const styles = StyleSheet.create({
   // Status Stepper Card
   statusStepperCard: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
     backgroundColor: colors.surface,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: 2,
     paddingVertical: spacing.md,
     borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.borderLight,
   },
+  // Steps share the row so all five fit on narrow phones; labels wrap instead of running off.
   stepperStepItem: {
+    flex: 1,
+    minWidth: 0,
     alignItems: "center",
     gap: 4,
-    width: 60,
+  },
+  stepDotRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "stretch",
+  },
+  stepLineHidden: {
+    opacity: 0,
   },
   stepDot: {
     width: 22,
@@ -871,7 +941,6 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 2,
     backgroundColor: colors.borderLight,
-    marginBottom: 16,
   },
   stepLineDone: {
     backgroundColor: "#16A34A",
@@ -991,9 +1060,12 @@ const styles = StyleSheet.create({
     borderColor: colors.borderLight,
   },
   technicianLeft: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
+    marginRight: spacing.sm,
   },
   technicianAvatarCircle: {
     width: 44,
