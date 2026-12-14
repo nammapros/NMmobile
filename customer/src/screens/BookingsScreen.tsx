@@ -146,7 +146,7 @@ export function BookingsScreen() {
       appAlert(
         "Booking cancelled",
         (result?.refund_paise ?? 0) > 0
-          ? "Booking advance amount will be refunded within 3-7 days."
+          ? "Booking advance amount will be refunded within 7 business days."
           : `Booking ${booking.reference} has been cancelled.`
       );
     } catch (err) {

@@ -37,7 +37,7 @@ export function checkoutSummary(t: CancellationTerms): string[] {
     `Under ${t.late_cancellation_hours} hours before: ${feeText(t.late_fee_paise)}. Once the technician is on the way: ${feeText(t.visit_fee_paise)}.`,
     `${t.free_reschedules === 1 ? "One free reschedule" : `${t.free_reschedules} free reschedules`} up to ${t.free_cancellation_hours} hours before, subject to availability.`,
     `If Namma Pros or the technician cancels and you don't accept another slot, you get a full refund.`,
-    `Refunds go to your original payment method, initiated within 5–7 business days.`,
+    `Refunds go to your original payment method, initiated within ${t.refund_initiation_business_days} business days.`,
   ];
 }
 
@@ -96,7 +96,7 @@ export function policySections(t: CancellationTerms): PolicySection[] {
     {
       title: "6. Refund processing time & method",
       points: [
-        "Approved refunds are normally initiated within 5–7 business days after approval.",
+        `Approved refunds are initiated within ${t.refund_initiation_business_days} business days after approval.`,
         "Refunds go to your original payment method. If that is not possible, Namma Pros may contact you to arrange a lawful alternative.",
         "The time to credit depends on your bank, card issuer, UPI provider or payment service provider.",
         "Namma Pros will share a refund reference or transaction details when available.",
