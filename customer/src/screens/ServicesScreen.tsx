@@ -137,7 +137,7 @@ const ALL_CATEGORIES: CategoryMeta[] = [
     label: "Deep Cleaning",
     icon: HomeIconAssets["deep-cleaning"],
     banner: ServiceBannerAssets.cleaning,
-    subTitle: "Bathroom, kitchen, full home",
+    subTitle: "Kitchen and full home",
   },
   {
     slug: "electrician",

@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Constants from "expo-constants";
-import { isSignInRequired } from "../api";
+import { api, isSignInRequired } from "../api";
 import { LEGAL, SUPPORT } from "../config";
 import { displayIndianPhoneNumber } from "../utils/phone";
 import { AddressFormModal } from "../components/AddressFormModal";
@@ -49,6 +49,7 @@ export function AccountScreen() {
 
   const [showAddressesModal, setShowAddressesModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
+  const [requestingDeletion, setRequestingDeletion] = useState(false);
 
   // In-app web page (privacy policy, terms, …)
   const [webPage, setWebPage] = useState<InAppPage | null>(null);
@@ -103,8 +104,8 @@ export function AccountScreen() {
     }
   };
 
-  /** Account deletion is requested by email to NammaPros support. */
-  const handleDeleteAccount = () => {
+  /** Fallback when the in-app request cannot be sent: a pre-filled email to support. */
+  const emailDeletionRequest = () => {
     const subject = "Account deletion request";
     const body = [
       "Hi NammaPros team,",
@@ -122,24 +123,61 @@ export function AccountScreen() {
       .filter((line, i, all) => line !== "" || all[i - 1] !== "")
       .join("\n");
     const mailto = `mailto:${SUPPORT.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    Linking.openURL(mailto).catch(() =>
+      appAlert(
+        "No email app found",
+        `Please email ${SUPPORT.email} with the subject "${subject}" and include your registered mobile number.`
+      )
+    );
+  };
 
+  /** Sends the deletion request to NammaPros from inside the app. */
+  const sendDeletionRequest = async () => {
+    setRequestingDeletion(true);
+    try {
+      await api.requestAccountDeletion();
+      appAlert(
+        "Deletion request received",
+        "We'll delete your NammaPros account and personal data within 30 days. Completed booking and payment records are kept without your name, phone number or address, as Indian tax law requires."
+      );
+    } catch (err: any) {
+      if (isSignInRequired(err)) {
+        setIsAuthOpen(true);
+        return;
+      }
+      appAlert(
+        "Request not sent",
+        userMessage(err, "We couldn't send your request. Please try again, or email us instead."),
+        [
+          { text: "Close", style: "cancel" },
+          { text: "Email us", onPress: emailDeletionRequest },
+        ]
+      );
+    } finally {
+      setRequestingDeletion(false);
+    }
+  };
+
+  const handleDeleteAccount = () => {
+    if (requestingDeletion) return;
+    if (!user) {
+      appAlert(
+        "Sign in to delete your account",
+        `Sign in with the mobile number on your account to request deletion here, or email ${SUPPORT.email}.`,
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Email us", onPress: emailDeletionRequest },
+          { text: "Sign in", onPress: () => setIsAuthOpen(true) },
+        ]
+      );
+      return;
+    }
     appAlert(
-      "Request account deletion?",
-      `We'll open your email app with a deletion request addressed to ${SUPPORT.email}. Send the email and our team will delete your account and personal data. Bookings that are in progress or have pending dues must be completed first.`,
+      "Delete your account?",
+      "Your NammaPros account and personal data will be deleted within 30 days. Bookings that are in progress or have pending dues must be completed first.",
       [
         { text: "Cancel", style: "cancel" },
-        {
-          text: "Write email",
-          style: "destructive",
-          onPress: () => {
-            Linking.openURL(mailto).catch(() =>
-              appAlert(
-                "No email app found",
-                `Please email ${SUPPORT.email} with the subject "${subject}" and include your registered mobile number.`
-              )
-            );
-          },
-        },
+        { text: "Request deletion", style: "destructive", onPress: () => void sendDeletionRequest() },
       ]
     );
   };
@@ -370,14 +408,15 @@ export function AccountScreen() {
 
         </View>
 
-        {/* Account deletion is requested by email */}
+        {/* Account deletion: sent to NammaPros from the app */}
         <Text style={styles.groupSectionHeader}>PRIVACY</Text>
         <View style={styles.menuContainer}>
           <Pressable
             onPress={handleDeleteAccount}
             style={styles.menuItem}
             accessibilityRole="button"
-            accessibilityLabel={`Request account deletion by email to ${SUPPORT.email}`}
+            accessibilityLabel="Request account deletion"
+            disabled={requestingDeletion}
           >
             <View style={[styles.menuItemLeft, { flex: 1 }]}>
               <View style={styles.menuIconCircle}>
@@ -386,11 +425,15 @@ export function AccountScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.menuItemText}>Request account deletion</Text>
                 <Text style={styles.menuItemSub} numberOfLines={2}>
-                  By email to {SUPPORT.email}
+                  Deletes your account and personal data within 30 days
                 </Text>
               </View>
             </View>
-            <Ionicons name="mail-outline" size={18} color={colors.muted} />
+            {requestingDeletion ? (
+              <ActivityIndicator size="small" color={colors.muted} />
+            ) : (
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            )}
           </Pressable>
         </View>
 
