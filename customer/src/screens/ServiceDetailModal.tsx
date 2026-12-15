@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -19,7 +20,9 @@ import { formatInr } from "../components/ServiceCard";
 import { SwipeBackContainer } from "../components/SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, isAndroid, radii, spacing, statusBarHeight } from "../theme";
-import type { Package, Service, ServiceReviewPage } from "../types";
+import type { Package, Service, ServiceReview, ServiceReviewPage } from "../types";
+import { appAlert } from "../components/AppDialog";
+import { SUPPORT } from "../config";
 
 function cleanHtmlText(html?: string): string[] {
   if (!html) return [];
@@ -181,6 +184,39 @@ export function ServiceDetailModal() {
   const descriptionParagraphs = cleanHtmlText(
     currentService.description || currentService.full_description || currentService.summary
   );
+
+  /** Lets customers flag an abusive or unrelated review; the support team reviews it. */
+  const reportReview = (r: ServiceReview) => {
+    const subject = "Report a customer review";
+    const body = [
+      "Hi NammaPros team,",
+      "",
+      "I'd like to report this review:",
+      `Service: ${currentService.name}`,
+      `Review ID: ${r.id}`,
+      `Reviewer: ${r.customer_name || "Customer"}`,
+      r.comment ? `Review: "${r.comment.slice(0, 300)}"` : "",
+      "",
+      "Reason:",
+    ]
+      .filter((line, i, all) => line !== "" || all[i - 1] !== "")
+      .join("\n");
+    appAlert(
+      "Report this review?",
+      `We'll open your email app with a report to ${SUPPORT.email}. Add a short reason and send it, and our team will review it.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Write email",
+          onPress: () => {
+            Linking.openURL(
+              `mailto:${SUPPORT.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+            ).catch(() => appAlert("No email app found", `Please email ${SUPPORT.email} with the review details.`));
+          },
+        },
+      ]
+    );
+  };
 
   return (
     <Modal
@@ -477,6 +513,16 @@ export function ServiceDetailModal() {
                           ))}
                         </View>
                       )}
+                      <Pressable
+                        onPress={() => reportReview(r)}
+                        hitSlop={8}
+                        style={reviewStyles.reportBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Report review by ${r.customer_name || "customer"}`}
+                      >
+                        <Ionicons name="flag-outline" size={12} color={colors.muted} />
+                        <Text style={reviewStyles.reportText}>Report</Text>
+                      </Pressable>
                     </View>
                   ))
                 )}
@@ -557,6 +603,8 @@ function formatReviewDate(iso: string): string {
 }
 
 const reviewStyles = StyleSheet.create({
+  reportBtn: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", marginTop: 2 },
+  reportText: { fontSize: 12, color: colors.muted, fontWeight: "600" },
   item: { paddingVertical: spacing.md, gap: 6 },
   divider: { borderTopWidth: 1, borderTopColor: colors.borderLight },
   headRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },

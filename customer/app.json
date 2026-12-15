@@ -3,7 +3,7 @@
     "name": "NammaPros",
     "slug": "nmpro-customer",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "nammapros",
     "userInterfaceStyle": "light",

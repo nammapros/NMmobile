@@ -88,7 +88,8 @@ export function HomeScreen() {
 
   // Spotlight: exactly one full-width banner visible at a time.
   const { width: windowWidth } = useWindowDimensions();
-  const spotlightWidth = windowWidth - spacing.lg * 2;
+  // Capped so banners stay a sensible size on tablets, foldables and in landscape.
+  const spotlightWidth = Math.min(windowWidth - spacing.lg * 2, MAX_BANNER_WIDTH);
   const [spotlightIndex, setSpotlightIndex] = useState(0);
 
   const handleSelectCategory = (catSlug: string) => {
@@ -488,6 +489,9 @@ export function HomeScreen() {
 const SPOTLIGHT_TO_POPUP: Record<string, string> = {
   handyman: "handyman", // Electrician, Plumber & Carpenter
 };
+
+/** Widest a Home banner gets on large screens (it is centred). */
+const MAX_BANNER_WIDTH = 560;
 
 /** Spotlight artwork is 788 x 442. */
 const SPOTLIGHT_RATIO = 788 / 442;
