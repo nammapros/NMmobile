@@ -23,6 +23,7 @@ import { formatInr } from "../components/ServiceCard";
 import { CategoryGrid } from "../components/CategoryGrid";
 import { ServiceImage } from "../components/ServiceImage";
 import { HomePromoVideo } from "../components/HomePromoVideo";
+import { isCategoryLive, liveCategorySlugs } from "../utils/liveCategories";
 import { SearchSuggestions } from "../components/SearchSuggestions";
 import { useApp } from "../state/AppContext";
 import { bookingStatusLabel, isClosedBooking } from "../utils/bookingStatus";
@@ -114,6 +115,12 @@ export function HomeScreen() {
       });
     } catch {}
   };
+
+  // Spotlight banners whose category has live services (a switched-off category is hidden).
+  const spotlights = useMemo(() => {
+    const live = liveCategorySlugs(catalog);
+    return SpotlightAssets.filter((spot) => isCategoryLive(live, spot.categorySlug));
+  }, [catalog]);
 
   // Most booked services from catalog
   const services = catalog?.services || [];
@@ -307,7 +314,7 @@ export function HomeScreen() {
           }
           scrollEventThrottle={64}
         >
-          {SpotlightAssets.map((spot) => (
+          {spotlights.map((spot) => (
             <Pressable
               key={spot.key}
               onPress={() =>
@@ -327,9 +334,9 @@ export function HomeScreen() {
             </Pressable>
           ))}
         </ScrollView>
-        {SpotlightAssets.length > 1 && (
+        {spotlights.length > 1 && (
           <View style={styles.spotlightDots}>
-            {SpotlightAssets.map((spot, i) => (
+            {spotlights.map((spot, i) => (
               <View key={spot.key} style={[styles.spotlightDot, i === spotlightIndex && styles.spotlightDotActive]} />
             ))}
           </View>

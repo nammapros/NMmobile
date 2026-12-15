@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HomeIconAssets } from "../assets";
+import { isCategoryLive, liveCategorySlugs } from "../utils/liveCategories";
 import { SwipeBackContainer } from "./SwipeBackContainer";
 import { useApp } from "../state/AppContext";
 import { colors, radii, spacing } from "../theme";
@@ -137,7 +138,9 @@ export function CategoryGrid() {
 
   // Render the known choices immediately. Catalog data enriches their images and
   // adds new categories, but a slow request must not leave the sheet empty.
-  const subcategories = [...(activeSheetTile?.subs ?? [])];
+  // Choices whose category is switched off in admin (no live services) are left out.
+  const live = liveCategorySlugs(catalog);
+  const subcategories = (activeSheetTile?.subs ?? []).filter((sub) => isCategoryLive(live, sub.slug));
   if (activeSheetTile?.key === "cleaning") {
     for (const category of categories.filter((item) => item.is_active !== false && item.slug.includes("pest"))) {
       subcategories.push({ slug: category.slug, label: category.name, imageKey: "deep-cleaning" });
@@ -148,7 +151,9 @@ export function CategoryGrid() {
     <View style={styles.container}>
       {/* Bundled icons appear immediately while backend data loads. */}
       <View style={styles.grid}>
-        {HOME_TILES.map((tile) => {
+        {HOME_TILES.filter((tile) =>
+          tile.subs ? tile.subs.some((sub) => isCategoryLive(live, sub.slug)) : isCategoryLive(live, tile.categorySlug)
+        ).map((tile) => {
           const iconSource = HomeIconAssets[tile.imageKey];
           return (
             <Pressable
