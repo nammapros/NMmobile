@@ -25,7 +25,7 @@ import { userMessage } from "../utils/errors";
 /** Cities NammaPros serves, for a quick pick without searching. */
 const CITY_PICKS = [
   { city: "Chennai", pincode: "600020", subtitle: "Tamil Nadu" },
-  { city: "Coimbatore", pincode: "641001", subtitle: "Tamil Nadu" },
+  // Coimbatore: add back here once its service areas are live in the backend.
 ];
 
 /** Never shows server or system wording (see utils/errors). */
@@ -105,7 +105,7 @@ export function LocationModal() {
     });
     if (!(coverage.supported ?? coverage.is_supported)) {
       setMessage(
-        `Sorry, we don't serve ${loc.locality || loc.city || "this area"} yet. NammaPros is available in Chennai and Coimbatore.`
+        `Sorry, we don't serve ${loc.locality || loc.city || "this area"} yet. NammaPros is currently available in Chennai.`
       );
       return;
     }

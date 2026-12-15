@@ -638,7 +638,7 @@ export function AccountScreen() {
 }
 
 const ABOUT_PARAGRAPHS = [
-  "NammaPros (Namma means \"our\" in Tamil) was launched in December 2026. It is a local home services platform that helps customers book trusted, verified professionals near them. We currently serve Chennai and Coimbatore in Tamil Nadu.",
+  "NammaPros (Namma means \"our\" in Tamil) was launched in December 2026. It is a local home services platform that helps customers book trusted, verified professionals near them. We currently serve Chennai in Tamil Nadu.",
   "Through the app, you can book services like beauty and grooming, cleaning, plumbing, electrical work, carpentry, appliance repair and painting. Our aim is to make everyday home services simple, transparent and reliable for every family in our community.",
   "Our vision is to empower local service professionals across Tamil Nadu. We want them to earn a steady income, build their reputation and grow their business with dignity. We support our partner professionals with training, easy onboarding, fair pricing, tools and products, digital payments, and customer leads.",
 ];
