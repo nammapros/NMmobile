@@ -29,6 +29,20 @@ true;
 `;
 
 /**
+ * Runs before the page's own scripts. The Meta Pixel snippet stops when \`fbq\`
+ * already exists, so this empty stand-in keeps the Pixel from loading or sending
+ * anything inside the app (nothing to declare to Meta via the app's Data safety).
+ */
+const BLOCK_TRACKING_JS = `
+window.fbq = function () {};
+window._fbq = window.fbq;
+true;
+`;
+
+/** Added to the WebView user agent so the website can recognise the app and skip tracking. */
+export const APP_USER_AGENT_MARKER = "NammaProsApp";
+
+/**
  * Shows a NammaPros web page (privacy policy, terms, etc.) inside the app.
  * Links to other sites, mail and phone open outside the app.
  */
@@ -91,6 +105,8 @@ export function InAppPageModal({ page, onClose }: Props) {
             <WebView
               key={reloadKey}
               source={{ uri: page.url }}
+              applicationNameForUserAgent={APP_USER_AGENT_MARKER}
+              injectedJavaScriptBeforeContentLoaded={BLOCK_TRACKING_JS}
               injectedJavaScript={CLEAN_PAGE_JS}
               onLoadStart={() => setLoading(true)}
               onLoadEnd={() => setLoading(false)}
