@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "NMPRO Partner",
-    "slug": "nmpro-partner",
+    "slug": "nammapros-partner",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -103,9 +103,9 @@
       "walletEnabled": false,
       "supportWhatsApp": "917676076361",
       "eas": {
-        "projectId": "1472651b-f08a-4acd-84b5-3665954c9ed6"
+        "projectId": "7b95315c-7113-46c1-a090-52cb3488542d"
       }
     },
-    "owner": "xenfirm"
+    "owner": "dineshnms-team"
   }
 }
