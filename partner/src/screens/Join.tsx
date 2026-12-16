@@ -208,6 +208,7 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
             <Txt style={{ color: color.white, fontSize: 12, fontWeight: "600" }}>{t("getLocation")}</Txt>
           </Pressable>
         </View>
+        <Txt style={{ fontSize: 12, color: color.muted, marginTop: -6, marginLeft: 4 }}>{t("locationWhy")}</Txt>
       </Screen>
     );
   }

@@ -40,6 +40,7 @@ export function Wallet({ onBack }: { onBack: () => void }) {
         <Notice tone="error" text={pay.error} />
         <Button title={wallet?.recharge_paise ? `${t("rechargeWallet")} · ${rupees(wallet.recharge_paise)}` : t("rechargeWallet")}
           icon="add-circle-outline" busy={pay.busy} onPress={() => void pay.start("recharge")} />
+        <Button title={t("payInBrowser")} kind="ghost" icon="open-outline" disabled={pay.busy} onPress={() => void pay.startInBrowser("recharge")} />
       </>}>
       <Card style={{ alignItems: "center", backgroundColor: color.rose, borderColor: color.rose, paddingVertical: 24 }}>
         <Icon name="wallet" size={44} />

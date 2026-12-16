@@ -19,6 +19,21 @@ export function useInAppPayment(onPaid: () => void, description: string) {
   const [paid, setPaid] = useState(false);
   const [openedInBrowser, setOpenedInBrowser] = useState(false);
 
+  /** The same payment on Razorpay's page in the browser (a fallback if the in-app checkout cannot load). */
+  const startInBrowser = async (k: PayKind) => {
+    setBusy(true);
+    setError("");
+    try {
+      const { payment_url } = k === "recharge" ? await api.rechargeWallet() : await api.joiningFeeLink();
+      await Linking.openURL(payment_url);
+      setOpenedInBrowser(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const start = async (k: PayKind) => {
     setKind(k);
     setBusy(true);
@@ -64,5 +79,5 @@ export function useInAppPayment(onPaid: () => void, description: string) {
     <RazorpayCheckout visible={order !== null} order={order} description={description}
       onSuccess={(r) => void onSuccess(r)} onDismiss={(msg) => { setOrder(null); if (msg) setError(msg); }} />
   );
-  return { start, busy, error, paid, openedInBrowser, checkout };
+  return { start, startInBrowser, busy, error, paid, openedInBrowser, checkout };
 }

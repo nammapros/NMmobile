@@ -88,6 +88,10 @@ export function FeeScreen({ fee, ...props }: Common & { fee: JoiningFee }) {
       {fee.online_available ? (
         <Button title={walletOn ? t("rechargeWallet") : `${t("payOnline")} ${rupees(fee.amount_paise)}`}
           icon="card-outline" busy={pay.busy || props.busy} onPress={() => void pay.start(walletOn ? "recharge" : "fee")} />
+      ) : null}
+      {fee.online_available ? (
+        <Button title={t("payInBrowser")} kind="ghost" icon="open-outline" disabled={pay.busy}
+          onPress={() => void pay.startInBrowser(walletOn ? "recharge" : "fee")} />
       ) : <Notice tone="warn" text={t("feeOffline")} />}
       <Muted center>{t("paySecure")}</Muted>
       <Footer {...props} />
