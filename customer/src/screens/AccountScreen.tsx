@@ -342,18 +342,18 @@ export function AccountScreen() {
         {/* Section 3: Legal & Information */}
         <Text style={styles.groupSectionHeader}>LEGAL &amp; INFORMATION</Text>
         <View style={styles.menuContainer}>
-          {/* About Namma Pros */}
+          {/* About NammaPros */}
           <Pressable
             onPress={() => setShowAboutModal(true)}
             style={styles.menuItem}
             accessibilityRole="button"
-            accessibilityLabel="About Namma Pros"
+            accessibilityLabel="About NammaPros"
           >
             <View style={styles.menuItemLeft}>
               <View style={styles.menuIconCircle}>
                 <Ionicons name="information-circle-outline" size={18} color={colors.primary} />
               </View>
-              <Text style={styles.menuItemText}>About Namma Pros</Text>
+              <Text style={styles.menuItemText}>About NammaPros</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
           </Pressable>
@@ -575,7 +575,7 @@ export function AccountScreen() {
                 >
                   <Ionicons name="arrow-back" size={24} color={colors.ink} />
                 </Pressable>
-                <Text style={styles.modalTitle}>About Namma Pros</Text>
+                <Text style={styles.modalTitle}>About NammaPros</Text>
                 <View style={{ width: 36 }} />
               </View>
               <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
@@ -681,9 +681,10 @@ export function AccountScreen() {
 }
 
 const ABOUT_PARAGRAPHS = [
-  "NammaPros (Namma means \"our\" in Tamil) was launched in December 2026. It is a local home services platform that helps customers book trusted, verified professionals near them. We currently serve Chennai in Tamil Nadu.",
-  "Through the app, you can book services like beauty and grooming, cleaning, plumbing, electrical work, carpentry, appliance repair and painting. Our aim is to make everyday home services simple, transparent and reliable for every family in our community.",
-  "Our vision is to empower local service professionals across Tamil Nadu. We want them to earn a steady income, build their reputation and grow their business with dignity. We support our partner professionals with training, easy onboarding, fair pricing, tools and products, digital payments, and customer leads.",
+  "NammaPros (\"Namma\" means \"our\" in Tamil) is a home-services platform. You book a service at a clear price, and we assign a checked, independent professional near you. We currently serve Chennai, Tamil Nadu; enter your PIN code when booking to see whether we serve your address and which services are available there.",
+  "You can book AC, refrigerator, washing machine, microwave, TV, geyser, water purifier, dishwasher and chimney service and repair; electrician, plumber and carpenter work; CCTV; sofa, kitchen, full-house and water-tank cleaning; and mosquito nets.",
+  "Services are done by independent, self-employed partners, not NammaPros employees. Before a partner can take jobs, our team checks their Aadhaar and PAN against a live photo, an address proof, and at least 3 years of experience. We do not currently do police verification.",
+  "Every service has a 30-day rework warranty. Need help or want to complain? Call or WhatsApp +91 78456 60306 or email support@nammapros.com. We acknowledge within 48 hours and decide within 7 business days. NammaPros is run by its founder, Dinesh, from Duvara Pillaiyar Kovil Street, Tirupathur, Tamil Nadu 635601 (not yet registered as a company). Full details: nammapros.com/about.",
 ];
 
 const styles = StyleSheet.create({

@@ -29,11 +29,11 @@ const FAQS = [
   },
   {
     q: "Are NammaPros technicians background verified?",
-    a: "Yes, every professional undergoes Aadhaar/police background checks, skill assessments, and standard safety training.",
+    a: "Before a professional can take jobs, our team checks their Aadhaar and PAN against a live photo, an address proof, and at least 3 years of experience. We do not currently do police verification.",
   },
   {
     q: "Can I reschedule or cancel my booking?",
-    a: "Yes. Cancel from My Bookings at least 8 hours before your slot for free, and any advance is refunded in full. Later cancellations are charged only what was shown when you booked. You can reschedule once for free up to 8 hours before; contact support to change the time.",
+    a: "Yes. There is currently no cancellation or rescheduling charge, and any advance is refunded in full. You can reschedule once yourself up to 8 hours before your slot; for later changes, contact support.",
   },
 ];
 

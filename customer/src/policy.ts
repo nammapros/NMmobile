@@ -1,7 +1,7 @@
 import type { CancellationTerms } from "./types";
 
 /**
- * Namma Pros Customer Cancellation & Refund Policy.
+ * NammaPros Customer Cancellation & Refund Policy.
  * The server is the source of truth for windows and fees (GET /policies/cancellation/, quote and booking
  * `cancellation_terms`). These defaults only fill the policy screen while the live terms load.
  */
@@ -19,7 +19,7 @@ export const DEFAULT_CANCELLATION_TERMS: CancellationTerms = {
 };
 
 /** Shown on the policy screen once the business sets it. */
-export const POLICY_EFFECTIVE_DATE = "";
+export const POLICY_EFFECTIVE_DATE = "16 December 2026";
 
 export function rupees(paise: number): string {
   return `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
@@ -33,10 +33,10 @@ function feeText(paise: number): string {
 export function checkoutSummary(t: CancellationTerms): string[] {
   return [
     `Free cancellation up to ${t.free_cancellation_hours} hours before your slot — any advance is refunded in full.`,
-    `${t.late_cancellation_hours}–${t.free_cancellation_hours} hours before: reviewed by Namma Pros, ${feeText(t.review_fee_paise)}.`,
+    `${t.late_cancellation_hours}–${t.free_cancellation_hours} hours before: ${feeText(t.review_fee_paise)}.`,
     `Under ${t.late_cancellation_hours} hours before: ${feeText(t.late_fee_paise)}. Once the technician is on the way: ${feeText(t.visit_fee_paise)}.`,
     `${t.free_reschedules === 1 ? "One free reschedule" : `${t.free_reschedules} free reschedules`} up to ${t.free_cancellation_hours} hours before, subject to availability.`,
-    `If Namma Pros or the technician cancels and you don't accept another slot, you get a full refund.`,
+    `If NammaPros or the technician cancels and you don't accept another slot, you get a full refund.`,
     `Refunds go to your original payment method, initiated within ${t.refund_initiation_business_days} business days.`,
   ];
 }
@@ -46,92 +46,93 @@ export interface PolicySection {
   points: string[];
 }
 
-/** Full policy text. Fee amounts come from the live terms. */
+/** Full policy text (same as nammapros.com/cancellation-policy). Fee amounts come from the live terms. */
 export function policySections(t: CancellationTerms): PolicySection[] {
+  const charge = (paise: number) => (paise > 0 ? `a charge of ${rupees(paise)}` : "no charge");
   return [
     {
-      title: "1. Advance booking & payment",
+      title: "1. Charges at a glance",
+      points: [
+        `Cancel ${t.free_cancellation_hours} hours or more before your slot: no charge.`,
+        `Cancel ${t.late_cancellation_hours}–${t.free_cancellation_hours} hours before: ${charge(t.review_fee_paise)}.`,
+        `Cancel less than ${t.late_cancellation_hours} hours before: ${charge(t.late_fee_paise)}.`,
+        `Cancel after the technician has started travelling: ${charge(t.visit_fee_paise)} (travel or visit charge).`,
+        `Reschedule: ${charge(t.reschedule_fee_paise)}.`,
+        "If a charge is ever introduced, its amount and conditions are shown before you book, and it applies only to bookings made after that. The terms shown when you book apply to that booking.",
+      ],
+    },
+    {
+      title: "2. Advance booking & payment",
       points: [
         "Some services need an advance payment to confirm the appointment. The amount is shown before you pay.",
-        "A booking is confirmed only after the advance is received and the booking confirmation is sent.",
         "Any advance paid is adjusted against the final invoice, unless a refund is due under this policy.",
-        "Please keep your booking confirmation and payment receipt for reference.",
       ],
     },
     {
-      title: "2. Customer cancellation",
+      title: "3. Cancelling",
       points: [
-        `Cancel at least ${t.free_cancellation_hours} hours before the scheduled time and there is no cancellation charge.`,
-        `Between ${t.late_cancellation_hours} and ${t.free_cancellation_hours} hours before, Namma Pros will review the circumstances and tell you any charge, in line with the terms shown at booking (currently ${feeText(t.review_fee_paise)}).`,
-        `Less than ${t.late_cancellation_hours} hours before, a cancellation fee applies only if it was clearly shown before booking (currently ${feeText(t.late_fee_paise)}).`,
-        `If the technician has already started travelling or has reached you, a reasonable visit or travel charge may be deducted only if it was shown before booking and is legally permissible (currently ${feeText(t.visit_fee_paise)}).`,
+        "Cancel from My Bookings in the app or on the website, or contact customer care.",
+        "Any advance or full online payment is refunded in full, as described in section 7.",
       ],
     },
     {
-      title: "3. Rescheduling",
+      title: "4. Rescheduling",
       points: [
-        `You can reschedule once without a fee, subject to technician availability, if you tell us at least ${t.free_cancellation_hours} hours before the appointment.`,
-        `Requests made less than ${t.free_cancellation_hours} hours before are handled based on technician availability and any charge shown at booking (currently ${feeText(t.reschedule_fee_paise)}).`,
-        "If Namma Pros or the technician needs to reschedule, you can choose a new appointment or ask for a refund of any advance paid for that service.",
+        `You can move your booking ${t.free_reschedules === 1 ? "once" : `${t.free_reschedules} times`} yourself, free, at least ${t.free_cancellation_hours} hours before the slot.`,
+        "For later changes or another reschedule, contact customer care. We move it to another slot when a technician is available; if none is, you can cancel for a full refund.",
+        "If NammaPros or the technician needs to reschedule, you choose a new slot or a full refund of what you paid for that service.",
       ],
     },
     {
-      title: "4. Refund eligibility",
+      title: "5. If you are not available",
       points: [
-        "Full refund of the advance if Namma Pros cancels and cannot offer a suitable alternative appointment.",
-        `If you cancel at least ${t.free_cancellation_hours} hours before, the advance is refunded in full, subject to any payment-provider charges that are legally permissible and were shown before payment.`,
-        "If a service cannot be provided for reasons attributable to Namma Pros or the technician, you are not charged for it and any relevant advance is refunded.",
-        "If a service was partly completed, any amount payable or refundable is assessed fairly on the work done, parts supplied and charges you approved.",
-        "A refund will not be refused only because you raised a genuine service-quality complaint. Complaints are reviewed on the service record and evidence.",
+        "The technician waits at least 15 minutes at your address and calls you at least twice; our support team also tries to reach you once.",
+        `If we still cannot reach you, the visit is marked as missed and you get a message. Missed-visit charge: ${charge(t.visit_fee_paise)}.`,
+        "You can book again, or ask for a refund of any advance, as in section 7.",
       ],
     },
     {
-      title: "5. Non-refundable or deductible charges",
+      title: "6. If the technician does not arrive",
       points: [
-        "No cancellation, visit, travel, inspection or other charge is deducted unless it was clearly shown before booking or before the work was authorised.",
-        "Any deduction must be reasonable, supported by the booking or service record, and permitted by law.",
-        "Parts ordered specifically for you may be subject to supplier return conditions. Any non-refundable amount is explained and approved by you before the part is ordered.",
+        "Tell us if your technician has not arrived by the end of your slot. We register a complaint and send you its reference.",
+        "We tell you what happened and offer the earliest available slot with another technician.",
+        "If you prefer, we cancel the booking and refund everything you paid for it in full.",
       ],
     },
     {
-      title: "6. Refund processing time & method",
+      title: "7. Refunds: steps and timelines",
       points: [
-        `Approved refunds are initiated within ${t.refund_initiation_business_days} business days after approval.`,
-        "Refunds go to your original payment method. If that is not possible, Namma Pros may contact you to arrange a lawful alternative.",
-        "The time to credit depends on your bank, card issuer, UPI provider or payment service provider.",
-        "Namma Pros will share a refund reference or transaction details when available.",
+        "1. Request received (app, website or customer care): we acknowledge within 48 hours.",
+        "2. Review: we check the booking, payment and service record, and may ask you for details or photos.",
+        "3. Decision: approved or rejected within 7 business days, with the reason. Cancellations eligible for a full refund are approved straight away.",
+        `4. Refund initiated within ${t.refund_initiation_business_days} business days of approval, with a refund reference. Your bank or UPI app usually takes 5–7 business days to show it.`,
+        "Paid online: refunded to the same card, UPI or bank account.",
+        "Paid by cash or directly to the technician by UPI: refunded by UPI or bank transfer to an account in your name, after we confirm your identity with a code sent to your registered phone.",
+        "Partly done services: we send an itemised statement of what you paid, the work done and approved parts, and the amount refunded.",
+        "A refund will not be refused only because you made a genuine complaint.",
       ],
     },
     {
-      title: "7. No-show & customer unavailability",
+      title: "8. Extra work & spare parts",
       points: [
-        "If you are not at the confirmed address or cannot be reached at the appointment time, the booking may be treated as a missed appointment after reasonable attempts to contact you.",
-        "Any visit or travel charge applies only if it was shown before booking and is legally permissible.",
-        "Please make sure an adult is present and the technician can safely reach the appliance.",
+        "Extra repairs or parts are charged only after you approve the technician's itemised quotation in the app. If you decline, you pay only for the booked service or inspection.",
+        "Parts ordered specially for you follow the supplier's return rules, which we explain before you approve the order.",
       ],
     },
     {
-      title: "8. Service complaints & rework",
+      title: "9. Service complaints & warranty",
       points: [
-        "Report a service concern as soon as reasonably possible, with your booking reference and a description of the issue.",
-        "Namma Pros may ask for photos, videos, invoices or other information to review it.",
-        "Where a verified issue is attributable to the service, Namma Pros will review a remedy such as rework, a partial refund or another resolution, subject to the service scope and applicable law.",
-        "Any labour or spare-part warranty is as stated in the quotation, invoice or warranty document. This policy does not reduce your rights under consumer law.",
+        "Report a problem as soon as reasonably possible, with your booking ID and photos if you can.",
+        "We acknowledge within 48 hours, decide within 7 business days and aim to resolve it (rework, repair or refund) within 15 days.",
+        "If the same problem returns within 30 days, we fix it with no labour or visit charge (see nammapros.com/warranty).",
       ],
     },
     {
-      title: "9. How to request a cancellation or refund",
+      title: "10. Contact & your rights",
       points: [
-        "Cancel from My Bookings in the app, or contact Namma Pros support through the app, website or booking confirmation.",
-        "Give your name, registered mobile number, booking ID, appointment date and reason.",
+        "Customer care: +91 78456 60306 or support@nammapros.com.",
         "Never share your UPI PIN, card PIN, password or OTP with anyone claiming to process a refund.",
-      ],
-    },
-    {
-      title: "10. Policy updates & your rights",
-      points: [
-        "Namma Pros may update this policy. The version that applies to a booking is the one shown when that booking was placed, subject to law.",
-        "Nothing in this policy excludes or limits your rights under Indian consumer protection or other laws.",
+        "Nothing in this policy limits your rights under the Consumer Protection Act, 2019. You can approach the consumer commission or the National Consumer Helpline (1915) at any time.",
       ],
     },
   ];
