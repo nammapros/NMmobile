@@ -42,9 +42,10 @@ Thumbs.db
 # TypeScript
 *.tsbuildinfo
 
-# Generated native platform folders (managed Expo)
-ios/
-android/
+# Generated native platform folders (managed Expo). Only these: local Expo modules keep their own
+# android/ and ios/ source folders (e.g. partner/modules/restore-credentials/android).
+/ios/
+/android/
 customer/ios/
 customer/android/
 partner/ios/
