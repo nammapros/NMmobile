@@ -20,15 +20,17 @@ export function Welcome({ onLogin, onJoin, expired }: { onLogin: () => void; onJ
         </View>
         {expired ? <View style={{ paddingHorizontal: 20, paddingTop: 12 }}><Notice tone="warn" text={t("sessionExpired")} /></View> : null}
 
+        {/* The photo stands on the wine panel; the panel's arch rises over the bottom of the photo so the cut edge
+            never shows, and the rose circle sits behind the two partners. */}
         <View style={{ flex: 1, minHeight: 300, justifyContent: "flex-end", alignItems: "center", marginTop: 12 }}>
           <View style={{ position: "absolute", top: 30, width: 260, height: 260, borderRadius: 130, backgroundColor: color.rose }} />
           <Image source={require("../../assets/brand/partners.webp")} accessibilityIgnoresInvertColors
-            style={{ width: "92%", height: undefined, aspectRatio: 838 / 909, maxHeight: 380 }} resizeMode="contain" />
+            style={{ height: 380, maxWidth: "96%", aspectRatio: 838 / 909, marginBottom: -2 }} resizeMode="contain" />
         </View>
 
-        <View style={{ backgroundColor: color.wine, marginTop: -40, paddingTop: 54, paddingBottom: 36, paddingHorizontal: 28, gap: 6, alignItems: "center" }}>
-          <Svg width="100%" height={48} viewBox="0 0 100 20" preserveAspectRatio="none" style={{ position: "absolute", top: -1, left: 0, right: 0 }}>
-            <Path d="M0 0 L100 0 L100 6 Q50 24 0 6 Z" fill={color.white} />
+        <View style={{ backgroundColor: color.wine, paddingTop: 22, paddingBottom: 36, paddingHorizontal: 28, gap: 6, alignItems: "center" }}>
+          <Svg width="100%" height={ARCH} viewBox="0 0 100 20" preserveAspectRatio="none" style={{ position: "absolute", top: 1 - ARCH, left: 0, right: 0 }}>
+            <Path d="M0 20 Q50 -6 100 20 Z" fill={color.wine} />
           </Svg>
           <Txt style={{ color: color.white, fontSize: 24, fontWeight: "700", textAlign: "center" }}>{t("becomePartner")}</Txt>
           <Txt style={{ color: "#f8d7df", fontSize: 14 }}>{t("moreWork")}</Txt>
@@ -45,6 +47,9 @@ export function Welcome({ onLogin, onJoin, expired }: { onLogin: () => void; onJ
     </SafeAreaView>
   );
 }
+
+/** Height of the wine arch that rises over the foot of the partners photo. */
+const ARCH = 56;
 
 function SkylineOnWine() {
   return <View style={{ flex: 1, opacity: 0.35 }}><Skyline height={60} opacity={1} /></View>;

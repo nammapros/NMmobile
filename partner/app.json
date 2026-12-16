@@ -70,7 +70,7 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 200,
+          "imageWidth": 280,
           "resizeMode": "contain",
           "backgroundColor": "#800020"
         }
@@ -101,7 +101,10 @@
       "apiBaseUrl": "https://nammapros-api-production-177323361322.asia-southeast1.run.app",
       "privacyUrl": "https://nammapros.com/privacy-policy",
       "walletEnabled": false,
-      "supportWhatsApp": "917676076361",
+      "supportWhatsApp": "917845660306",
+      "supportPhone": "+917845660306",
+      "supportEmail": "support@nammapros.com",
+      "playStoreUrl": "https://play.google.com/store/apps/details?id=com.nammapros.partner",
       "eas": {
         "projectId": "7b95315c-7113-46c1-a090-52cb3488542d"
       }

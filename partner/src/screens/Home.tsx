@@ -5,12 +5,13 @@ import { useDeleteAccount } from "../account";
 import { AgreementModal } from "../agreementView";
 import { askNotificationPermission, registerForPush, useJobAlerts } from "../alerts";
 import { api, ApiError, PRIVACY_URL, type EarningsReport, type Job, type Offer, type Profile, type Wallet } from "../api";
-import { SUPPORT_WHATSAPP, useWalletEnabled } from "../config";
+import { SUPPORT_EMAIL, SUPPORT_PHONE, SUPPORT_WHATSAPP, useWalletEnabled } from "../config";
 import { useI18n, type TextKey } from "../i18n";
 import {
   Button, Card, Chip, color, H1, H2, Header, Icon, Muted, Notice, s, StatCard, TabBar, Txt, type IconName, type Tab,
 } from "../ui";
-import { serviceName } from "./Join";
+import { rateApp } from "../rating";
+import { AreasPage, InvitePage, NotificationsPage, ServicesPage } from "./ProfilePages";
 
 const DONE = ["SERVICE_COMPLETED", "CANCELLED"];
 export const rupees = (paise: number) =>
@@ -105,16 +106,19 @@ function InfoLine({ icon, children }: { icon: IconName; children: React.ReactNod
  * The partner's app after activation: Home (overview, online switch, upcoming jobs), Jobs, Earnings and Profile,
  * with the ringing "New Lead" pop-up on every tab.
  */
-export function Home({ profile, onOpenJob, onOpenWallet, onSignOut }: {
+type SubPage = "services" | "areas" | "invite" | "notifications";
+
+export function Home({ profile: initialProfile, onOpenJob, onOpenWallet, onSignOut }: {
   profile: Profile; onOpenJob: (id: string) => void; onOpenWallet: () => void; onSignOut: () => void;
 }) {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>("home");
+  const [profile, setProfile] = useState(initialProfile);
+  const [page, setPage] = useState<SubPage | null>(null);
   const [online, setOnline] = useState(profile.is_online);
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [busy, setBusy] = useState(false);
-  const [listOpen, setListOpen] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
   const alerts = useJobAlerts(online);
   const walletOn = useWalletEnabled();
@@ -156,7 +160,7 @@ export function Home({ profile, onOpenJob, onOpenWallet, onSignOut }: {
     alerts.close();
     try {
       const r = await api.offerAction(offer.id, "accept");
-      setListOpen(false);
+      setPage(null);
       setMessage({ text: t("jobAccepted"), tone: "ok" });
       await loadJobs();
       void alerts.reload();
@@ -176,12 +180,39 @@ export function Home({ profile, onOpenJob, onOpenWallet, onSignOut }: {
   };
 
   const refresh = () => { void loadJobs(); void alerts.reload(); };
+  const reloadOffers = useCallback(() => { void alerts.reload(); }, [alerts.reload]);  // eslint-disable-line react-hooks/exhaustive-deps
   const bell = (
-    <Pressable accessibilityRole="button" accessibilityLabel={t("jobRequests")} onPress={() => setListOpen(true)} hitSlop={8} style={s.iconBtn}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t("notifications")} onPress={() => setPage("notifications")} hitSlop={8} style={s.iconBtn}>
       <Icon name="notifications-outline" size={24} tint={color.ink} />
-      {alerts.offers.length > 0 && <View style={s.tabBadge} />}
+      {alerts.offers.length > 0 && (
+        <View style={{ position: "absolute", top: 2, right: 2, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4,
+          backgroundColor: color.wine, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: color.white }}>
+          <Txt style={{ color: color.white, fontSize: 10, fontWeight: "700", lineHeight: 13 }}>{alerts.offers.length > 9 ? "9+" : alerts.offers.length}</Txt>
+        </View>
+      )}
     </Pressable>
   );
+  const lead = (
+    <LeadModal offer={alerts.ringing} busy={busy} leadCharge={walletOn && wallet ? wallet.lead_charge_paise : 0}
+      onAccept={(o) => void accept(o)} onDecline={(o) => void decline(o)} onClose={alerts.close} />
+  );
+
+  // Profile pages and the notifications page open over the tabs; the ringing lead pop-up still shows on top.
+  if (page) {
+    const back = () => setPage(null);
+    return (
+      <>
+        {page === "services" && <ServicesPage profile={profile} onBack={back} />}
+        {page === "areas" && <AreasPage profile={profile} onBack={back} onProfile={setProfile} />}
+        {page === "invite" && <InvitePage profile={profile} onBack={back} />}
+        {page === "notifications" && (
+          <NotificationsPage offers={alerts.offers} online={online} busy={busy} onAccept={(o) => void accept(o)}
+            onDecline={(o) => void decline(o)} onBack={back} onReload={reloadOffers} />
+        )}
+        {lead}
+      </>
+    );
+  }
 
   return (
     <SafeAreaView style={s.safe} edges={["top", "left", "right"]}>
@@ -190,32 +221,16 @@ export function Home({ profile, onOpenJob, onOpenWallet, onSignOut }: {
         {tab === "home" && (
           <HomeTab profile={profile} jobs={jobs} online={online} busy={busy} wallet={wallet} message={message}
             requests={alerts.offers.length} onRefresh={refresh} onToggle={() => void switchOnline(!online)}
-            onRequests={() => setListOpen(true)} onOpenJob={onOpenJob} onAllJobs={() => setTab("jobs")} onOpenWallet={onOpenWallet} />
+            onRequests={() => setPage("notifications")} onOpenJob={onOpenJob} onAllJobs={() => setTab("jobs")} onOpenWallet={onOpenWallet} />
         )}
         {tab === "jobs" && <JobsTab jobs={jobs} onRefresh={refresh} onOpenJob={onOpenJob} />}
         {tab === "earnings" && <EarningsTab />}
-        {tab === "profile" && <ProfileTab profile={profile} online={online} wallet={walletOn ? wallet : null} onOpenWallet={onOpenWallet} onSignOut={onSignOut} />}
+        {tab === "profile" && <ProfileTab profile={profile} online={online} wallet={walletOn ? wallet : null} onOpenWallet={onOpenWallet}
+          onSignOut={onSignOut} onPage={setPage} />}
       </View>
       <TabBar tab={tab} onTab={setTab} badge={alerts.offers.length} />
 
-      <LeadModal offer={alerts.ringing} busy={busy} leadCharge={walletOn && wallet ? wallet.lead_charge_paise : 0}
-        onAccept={(o) => void accept(o)} onDecline={(o) => void decline(o)} onClose={alerts.close} />
-
-      {/* Open requests */}
-      <Modal visible={listOpen && !alerts.ringing} transparent animationType="slide" onRequestClose={() => setListOpen(false)}>
-        <View style={{ flex: 1, backgroundColor: "#1c1917b3", justifyContent: "flex-end" }}>
-          <View style={{ backgroundColor: color.white, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, gap: 12, maxHeight: "85%" }}>
-            <H2>{t("jobRequests")}</H2>
-            {!online && <Notice tone="warn" text={t("offline")} />}
-            <ScrollView contentContainerStyle={{ gap: 10 }}>
-              {alerts.offers.length === 0 ? <Muted>{t("noRequests")}</Muted> : alerts.offers.map((o) => (
-                <RequestCard key={o.id} offer={o} busy={busy} onAccept={() => void accept(o)} onDecline={() => void decline(o)} />
-              ))}
-            </ScrollView>
-            <Button title={t("close")} kind="ghost" onPress={() => setListOpen(false)} />
-          </View>
-        </View>
-      </Modal>
+      {lead}
     </SafeAreaView>
   );
 }
@@ -346,6 +361,12 @@ function EarningsTab() {
       <Card style={{ backgroundColor: color.wine, borderColor: color.wine }}>
         <Txt style={{ color: "#ffffffcc", fontSize: 13 }}>{t("totalCollected")}</Txt>
         <Txt style={{ color: color.white, fontSize: 30, fontWeight: "700" }}>{report ? rupees(report.totals.ALL) : "—"}</Txt>
+        {report?.totals.ONLINE ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: -4 }}>
+            <Icon name="card-outline" size={14} tint="#ffffffcc" />
+            <Txt style={{ color: "#ffffffcc", fontSize: 12 }}>{`+ ${rupees(report.totals.ONLINE)} ${t("paidOnline")}`}</Txt>
+          </View>
+        ) : null}
         <View style={{ flexDirection: "row", gap: 10 }}>
           {([["cash", report?.totals.CASH], ["upi", report?.totals.UPI]] as const).map(([k, v]) => (
             <View key={k} style={{ flex: 1, backgroundColor: "#ffffff1f", borderRadius: 12, padding: 10 }}>
@@ -391,12 +412,13 @@ function SettingRow({ icon, label, value, onPress, danger }: { icon: IconName; l
   );
 }
 
-function ProfileTab({ profile, online, wallet, onOpenWallet, onSignOut }: {
+function ProfileTab({ profile, online, wallet, onOpenWallet, onSignOut, onPage }: {
   profile: Profile; online: boolean; wallet: Wallet | null; onOpenWallet: () => void; onSignOut: () => void;
+  onPage: (page: SubPage) => void;
 }) {
   const { t, toggle } = useI18n();
   const [agreement, setAgreement] = useState(false);
-  const { confirmDelete, busy, error } = useDeleteAccount(onSignOut);
+  const { confirmDelete, busy, error, requested, dialogs } = useDeleteAccount();
   const initials = profile.display_name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
   const divider = <View style={{ height: 1, backgroundColor: color.line }} />;
   return (
@@ -420,19 +442,24 @@ function ProfileTab({ profile, online, wallet, onOpenWallet, onSignOut }: {
         </View>
       </Card>
 
-      <Card>
-        <Txt style={{ fontWeight: "600" }}>{t("myServices")}</Txt>
-        <View style={s.chips}>
-          {profile.skills.length === 0 ? <Muted>—</Muted> : profile.skills.map((sk) => (
-            <View key={sk.id} style={{ flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: color.roseSoft, borderWidth: 1, borderColor: color.line }}>
-              {sk.is_verified && <Icon name="checkmark-circle" size={14} tint={color.ok} />}
-              <Txt style={{ fontSize: 13 }}>{serviceName(sk.code)}</Txt>
-            </View>
-          ))}
-        </View>
-        <Txt style={{ fontWeight: "600" }}>{t("workAreas")}</Txt>
-        <Muted>{profile.zones.length ? profile.zones.map((z) => `${z.name} (${z.postal_code})`).join(", ") : "—"}</Muted>
+      <Card style={{ gap: 0, paddingVertical: 4 }}>
+        <SettingRow icon="construct-outline" label={t("myServices")} value={String(profile.skills.length)} onPress={() => onPage("services")} />
+        {divider}
+        <SettingRow icon="map-outline" label={t("workAreas")} value={String(profile.zones.length)} onPress={() => onPage("areas")} />
       </Card>
+
+      <Pressable accessibilityRole="button" onPress={() => onPage("invite")}>
+        <Card style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: color.rose, borderColor: color.blush }}>
+          <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: color.wine, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="gift-outline" size={22} tint={color.white} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Txt style={{ fontWeight: "700", color: color.wine }}>{t("invitePartners")}</Txt>
+            <Txt style={{ fontSize: 12, color: color.muted }}>{t("invitePartnersSub")}</Txt>
+          </View>
+          <Icon name="chevron-forward" size={18} tint={color.wine} />
+        </Card>
+      </Pressable>
 
       <Card style={{ gap: 0, paddingVertical: 4 }}>
         {wallet ? (<>
@@ -443,17 +470,30 @@ function ProfileTab({ profile, online, wallet, onOpenWallet, onSignOut }: {
         {divider}
         <SettingRow icon="document-text-outline" label={t("agreement")} onPress={() => setAgreement(true)} />
         {divider}
-        <SettingRow icon="logo-whatsapp" label={t("contactSupport")} onPress={() => void Linking.openURL(`https://wa.me/${SUPPORT_WHATSAPP}`)} />
+        <SettingRow icon="star-outline" label={t("rateApp")} onPress={() => void rateApp()} />
         {divider}
         <SettingRow icon="lock-closed-outline" label={t("privacy")} onPress={() => void Linking.openURL(PRIVACY_URL)} />
+      </Card>
+
+      <Txt style={{ fontWeight: "600", marginBottom: -4 }}>{t("customerCare")}</Txt>
+      <Card style={{ gap: 0, paddingVertical: 4 }}>
+        <SettingRow icon="call-outline" label={t("callSupport")} value={SUPPORT_PHONE.replace(/^\+91/, "+91 ")} onPress={() => void Linking.openURL(`tel:${SUPPORT_PHONE}`)} />
+        {divider}
+        <SettingRow icon="logo-whatsapp" label={t("contactSupport")} onPress={() => void Linking.openURL(`https://wa.me/${SUPPORT_WHATSAPP}`)} />
+        {divider}
+        <SettingRow icon="mail-outline" label={t("emailSupport")} value={SUPPORT_EMAIL} onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} />
       </Card>
 
       <Card style={{ gap: 0, paddingVertical: 4 }}>
         <SettingRow icon="log-out-outline" label={t("signOut")} onPress={onSignOut} />
         {divider}
-        <SettingRow icon="trash-outline" label={busy ? t("loading") : t("deleteAccount")} onPress={busy ? undefined : confirmDelete} danger />
+        {requested
+          ? <SettingRow icon="time-outline" label={t("deletePendingShort")} />
+          : <SettingRow icon="trash-outline" label={busy ? t("loading") : t("deleteAccount")} onPress={busy ? undefined : confirmDelete} danger />}
       </Card>
+      {requested && <Notice tone="warn" icon="mail-unread-outline" text={t("deletePending")} />}
       <Notice tone="error" text={error} />
+      {dialogs}
       <AgreementModal visible={agreement} onClose={() => setAgreement(false)} />
     </ScrollView>
   );

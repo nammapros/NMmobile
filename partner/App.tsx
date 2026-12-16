@@ -13,8 +13,8 @@ import { Home } from "./src/screens/Home";
 import { JobDetail } from "./src/screens/JobDetail";
 import { Join, Registered } from "./src/screens/Join";
 import { Activated, ActivationScreen, FeeScreen, LockedScreen, ResubmitScreen, ReviewScreen } from "./src/screens/Status";
+import { AnimatedSplash } from "./src/screens/Splash";
 import { Wallet } from "./src/screens/Wallet";
-import { Loading } from "./src/ui";
 
 /**
  * NMPRO Partner — the NammaPros technician app. Backend: the NammaPros Django API (bearer tokens).
@@ -52,6 +52,7 @@ async function markActivationSeen(id: string) {
 
 function Root() {
   const [route, setRoute] = useState<Route>({ name: "loading" });
+  const [introDone, setIntroDone] = useState(false);
   const [busy, setBusy] = useState(false);
 
   /** Work out where a signed-in partner belongs. */
@@ -109,8 +110,9 @@ function Root() {
     setRoute({ name: "welcome" });
   };
 
+  // The animated intro plays once at launch and stays until the first screen is ready.
+  if (!introDone || route.name === "loading") return <AnimatedSplash onDone={() => setIntroDone(true)} />;
   switch (route.name) {
-    case "loading": return <Loading />;
     case "welcome": return <Welcome expired={route.expired} onLogin={() => setRoute({ name: "login" })} onJoin={() => setRoute({ name: "join" })} />;
     case "login": return <Login onDone={() => void resolve()} onBack={() => setRoute({ name: "welcome" })} />;
     case "join": return <Join onSubmitted={() => setRoute({ name: "registered" })} onBack={() => setRoute({ name: "welcome" })} />;

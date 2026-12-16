@@ -23,11 +23,20 @@ export type Profile = {
   documents: { id: string; kind: string; status: string }[];
   /** Why the team rejected the application (only while REJECTED). */
   review_note?: string;
+  /** Areas the partner asked to work in; the team adds them to `zones` after checking. */
+  requested_zone_ids?: string[];
+  /** The partner's code to share with friends ("Invite partners"). */
+  referral_code?: string;
 };
+export type Zone = { id: string; name: string; city: string; postal_code: string };
+export type PartnerNotification = { id: string; event: string; booking_reference: string; created_at: string };
+export type Referrals = { code: string; joined: number; verified: number };
+export type DataRequest = { id: string; kind: "EXPORT" | "DELETE"; status: string; created_at: string };
 /** What customers paid the partner directly, for a day, a month or a custom range (GET /technicians/earnings/report/). */
 export type EarningsReport = {
   period: string; from: string; to: string; jobs: number;
-  totals: { CASH: number; UPI: number; ALL: number };
+  /** ALL = CASH + UPI collected at the visit; ONLINE = paid to NammaPros online for completed jobs (newer servers). */
+  totals: { CASH: number; UPI: number; ALL: number; ONLINE?: number };
   rows: { id: string; date: string; booking_reference: string; service: string; job_id: string; amount_paise: number; method: string; kind: string }[];
 };
 export type Offer = {
@@ -402,4 +411,13 @@ export const api = {
   registerDevice: (token: string, platform: "ANDROID" | "IOS") =>
     request<{ id: string }>("/api/devices/register/", "POST", { token, platform }),
   requestDeletion: (reason = "") => request<{ id: string; status: string }>("/account/data-requests/", "POST", { reason }),
+  dataRequests: () => request<{ results: DataRequest[]; deletion_days: number }>("/account/data-requests/"),
+
+  // Profile pages
+  /** All service areas (every city); the partner picks areas in their own city. */
+  zones: () => request<{ zones: Zone[] }>("/technicians/zones/"),
+  /** Ask to work in these areas (the full list the partner wants); the team approves them. */
+  requestAreas: (requested_zone_ids: string[]) => request<Profile>("/technicians/me/", "PATCH", { requested_zone_ids }),
+  notifications: () => request<{ notifications: PartnerNotification[] }>("/technicians/notifications/"),
+  referrals: () => request<Referrals>("/technicians/referrals/"),
 };
