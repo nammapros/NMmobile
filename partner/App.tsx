@@ -5,7 +5,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { registerForPush, setupNotifications } from "./src/alerts";
-import { api, ApiError, loadSession, onSessionExpired, signOut, type JoiningFee, type Profile } from "./src/api";
+import { api, ApiError, ensureRestoreKey, loadSession, onSessionExpired, restoreSession, signOut, type JoiningFee,
+  type Profile } from "./src/api";
 import { I18nProvider } from "./src/i18n";
 import { Login, Welcome } from "./src/screens/Auth";
 import { Home } from "./src/screens/Home";
@@ -61,6 +62,7 @@ function Root() {
       const profile = await api.me();
       setRoute(await seenActivation(profile.id) ? { name: "home", profile } : { name: "activated", profile });
       registerForPush().catch(() => undefined);  // job offers reach the phone with the app closed
+      void ensureRestoreKey();  // Android: stays signed in after moving to a new phone
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         setRoute({ name: "welcome" });
@@ -73,6 +75,7 @@ function Root() {
         else if (status === "VERIFIED" && me?.is_active && fee && !fee.settled) setRoute({ name: "fee", fee });
         else if (status === "VERIFIED" && me?.is_active && fee?.settled && !me.app_login_enabled) setRoute({ name: "activation" });
         else setRoute({ name: "locked", note: e.message });
+        if (status && status !== "REJECTED" && status !== "SUSPENDED") void ensureRestoreKey();
         registerForPush().catch(() => undefined);  // "documents verified" / "account active" notifications
       } else {
         setRoute({ name: "locked", note: e instanceof Error ? e.message : "Please try again." });
@@ -92,7 +95,8 @@ function Root() {
     setupNotifications().catch(() => undefined);
     api.joinOptions().catch(() => undefined);  // learns whether the server has the wallet on
     let active = true;
-    loadSession().then((signedIn) => {
+    // No saved session on this phone: on Android, try the restore key carried over from the partner's old phone.
+    loadSession().then(async (signedIn) => signedIn || await restoreSession()).then((signedIn) => {
       if (!active) return;
       if (signedIn) void resolve();
       else setRoute({ name: "welcome" });

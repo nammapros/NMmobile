@@ -1,6 +1,7 @@
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import RestoreCredentials from "../modules/restore-credentials";
 import { setWalletEnabled } from "./config";
 import type { RazorpayOrder, RazorpaySuccess } from "./razorpayTypes";
 import { firebasePhone } from "./firebasePhone";
@@ -122,11 +123,67 @@ export function setPushToken(token: string | null) { pushToken = token; }
 
 export async function signOut() {
   const refresh = tokens?.refresh;
+  await forgetRestoreKey();
   if (pushToken) await raw("/api/devices/register/", "DELETE", { token: pushToken }).catch(() => undefined);
   pushToken = null;
   await writeTokens(null);
   if (refresh) await raw("/auth/logout/", "POST", { refresh }).catch(() => undefined);
   await firebasePhone?.signOut();
+}
+
+// ---- Android Restore Credentials: stay signed in when moving to a new phone ----
+// After sign-in the app stores a restore key (a passkey-like key that Android backs up and moves to the partner's
+// next phone). On a new phone with no saved session, the app signs in with it instead of asking for an SMS code.
+// Android only (modules/restore-credentials); iOS, web and Expo Go skip all of this.
+const restoreKeys = Platform.OS === "android" && RestoreCredentials?.isSupported() ? RestoreCredentials : null;
+let creatingRestoreKey: Promise<void> | null = null;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([promise, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
+}
+
+/** Gives this install a restore key once (Android keeps a marker that is never backed up). Best effort. */
+export function ensureRestoreKey(): Promise<void> {
+  if (!restoreKeys || !tokens?.access || restoreKeys.getMarker()) return Promise.resolve();
+  creatingRestoreKey ??= (async () => {
+    try {
+      const options = await request<object>("/auth/restore/register/options/", "POST", {});
+      const responseJson = await restoreKeys.create(JSON.stringify(options));
+      const saved = await request<{ credential_id: string }>("/auth/restore/register/", "POST", { response: responseJson });
+      restoreKeys.setMarker(saved.credential_id);
+    } catch { /* no Play services, no screen lock, offline…: the next launch tries again */ }
+  })().finally(() => { creatingRestoreKey = null; });
+  return creatingRestoreKey;
+}
+
+/** First launch on a new phone (no saved session): signs in with the restore key Android carried over. */
+export async function restoreSession(): Promise<boolean> {
+  if (!restoreKeys) return false;
+  try {
+    const options = await request<object>("/auth/restore/options/", "POST", {});
+    const assertion = await withTimeout(restoreKeys.get(JSON.stringify(options)), 15_000);
+    if (!assertion) return false;
+    const res = await raw("/auth/restore/sign-in/", "POST", { response: assertion }, false);
+    // 401: the server no longer knows this key (signed out elsewhere, account deleted). Stop offering it.
+    if (res.status === 401) { await restoreKeys.clear(); return false; }
+    if (!res.ok) return false;  // 403: suspended or rejected; the partner sees why after a normal sign-in
+    const result = (await res.json()) as Tokens & { credential_id: string };
+    await writeTokens({ access: result.access, refresh: result.refresh });
+    restoreKeys.setMarker(result.credential_id);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Sign-out and account deletion: the server forgets this phone's key and Android deletes it. */
+async function forgetRestoreKey() {
+  if (!restoreKeys) return;
+  const credentialId = restoreKeys.getMarker();
+  if (credentialId && tokens?.access) {
+    await raw("/auth/restore/revoke/", "POST", { credential_id: credentialId }).catch(() => undefined);
+  }
+  await restoreKeys.clear().catch(() => undefined);
 }
 
 /** How the partner proved the phone number: a Firebase ID token (app builds) or the server's own code. */
