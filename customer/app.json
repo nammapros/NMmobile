@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "NammaPros",
-    "slug": "nmpro-customer",
+    "slug": "nammapro-customer",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -74,9 +74,9 @@
         "accountDeletionUrl": "https://nammapros.com/account"
       },
       "eas": {
-        "projectId": "999d1da0-2008-479c-b03e-86fd1ab62053"
+        "projectId": "b6229fa3-1fae-415c-8104-051c24d6fadc"
       }
     },
-    "owner": "xenfirm"
+    "owner": "dineshnms-team"
   }
 }
