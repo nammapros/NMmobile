@@ -6,17 +6,14 @@ import { AgreementView } from "../agreementView";
 import { useI18n, type TextKey } from "../i18n";
 import { DOC_KIND, pickImage, withRetry, type DocKey, type Docs } from "../photos";
 import { PickSheet } from "../pickSheet";
+import { serviceName, ServiceGrid } from "../services";
 import {
   Button, Checkbox, Chip, color, Field, H1, Header, Icon, Label, LangToggle, Muted, Notice, s, Screen, StepDots,
   SuccessBurst, Txt, UploadTile, useBack, type IconName,
 } from "../ui";
 import { errorText, normalise } from "./Auth";
 
-/** "AC_SPECIALIST" → "AC", "WATER_TANK_CLEANING_SPECIALIST" → "Water tank cleaning". */
-export function serviceName(code: string) {
-  const text = code.replace(/_SPECIALIST$/, "").toLowerCase().split("_").filter(Boolean).join(" ");
-  return text.replace(/\b(ac|tv|cctv)\b/g, (w) => w.toUpperCase()).replace(/^./, (c) => c.toUpperCase());
-}
+export { serviceName };
 
 /** Document tiles, in the order shown: section title, tiles (two side by side), required or not. */
 type Slot = { key: DocKey; label: TextKey; icon: IconName; selfie?: boolean };
@@ -53,6 +50,7 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
   const [phone, setPhone] = useState("");
   const [altPhone, setAltPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [referral, setReferral] = useState("");
   const [gps, setGps] = useState<{ latitude: number; longitude: number; place: string } | null>(null);
   const [sent, setSent] = useState<CodeSent | null>(null);
   const challenge = sent !== null;
@@ -60,7 +58,6 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
   const [proof, setProof] = useState<PhoneProof | null>(null);
   const [skills, setSkills] = useState<string[]>([]);
   const [city, setCity] = useState("");
-  const [zones, setZones] = useState<string[]>([]);
   const [years, setYears] = useState("");
   const [docs, setDocs] = useState<Docs>({});
   const [sheet, setSheet] = useState<Slot | null>(null);
@@ -86,13 +83,13 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
   useBack(sheet ? () => setSheet(null) : goBack);
 
   const cities = useMemo(() => Array.from(new Set((options?.zones ?? []).map((z) => z.city))).sort(), [options]);
-  const cityZones = (options?.zones ?? []).filter((z) => z.city === city);
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   const validEmail = !email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const detailsDone = Boolean(name.trim() && phone.replace(/\D/g, "").length >= 10 && challenge && code.length >= 4 && validEmail);
   const yearsOk = Number(years) >= MIN_EXPERIENCE;
-  const locationDone = Boolean(skills.length && city && (cityZones.length === 0 || zones.length) && yearsOk);
+  // Only the city while joining: the areas inside it are added after approval (Profile → Work areas).
+  const locationDone = Boolean(skills.length && city && yearsOk);
   const docsDone = SECTIONS.every((sec) => !sec.required || sec.slots.every((slot) => docs[slot.key]));
   const labels = [t("stepAboutYou"), t("stepWork"), t("stepDocuments"), t("stepAgreement")];
 
@@ -130,7 +127,8 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
     if (!joined.current) {
       await api.joinRequest({
         name: name.trim(), phone: normalise(phone), city, experience_years: years, skills: skills.join(","),
-        zone_ids: zones.join(","), consent: "true", terms_accepted: "true",
+        consent: "true", terms_accepted: "true",
+        ...(referral.trim() ? { referral_code: referral.trim().toUpperCase() } : {}),
         ...(proof ? await freshProof(normalise(phone), proof) : {}),
         ...(altPhone.trim() ? { alt_phone: normalise(altPhone) } : {}),
         ...(email.trim() ? { email: email.trim() } : {}),
@@ -197,6 +195,8 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
         ) : <Muted>{t("verifyPhone")}</Muted>}
         <Field label={`${t("altPhone")} (${t("optional")})`} icon="call-outline" value={altPhone} onChangeText={setAltPhone} keyboardType="phone-pad" />
         <Field label={`${t("email")} (${t("optional")})`} icon="mail-outline" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+        <Field label={`${t("referralCode")} (${t("optional")})`} icon="gift-outline" value={referral} autoCapitalize="characters"
+          onChangeText={(v) => setReferral(v.replace(/[^A-Za-z0-9-]/g, "").slice(0, 24))} />
         <View style={[s.field, { paddingVertical: 8 }]}>
           <Icon name="location-outline" size={20} tint={color.muted} />
           <View style={{ flex: 1 }}>
@@ -229,25 +229,18 @@ export function Join({ onSubmitted, onBack }: { onSubmitted: () => void; onBack:
             <Button title={t("retry")} kind="secondary" onPress={loadOptions} />
           </>
         ) : options === null ? <Muted>{t("loading")}</Muted> : null}
-        <Label>{t("pickSkills")}</Label>
-        <View style={s.chips}>
-          {(options?.skills ?? []).map((c) => <Chip key={c} label={serviceName(c)} on={skills.includes(c)} onPress={() => setSkills(toggle(skills, c))} />)}
+        <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
+          <Label>{t("pickSkills")}</Label>
+          {skills.length > 0 && <Txt style={{ fontSize: 12, color: color.wine, fontWeight: "600" }}>{`${skills.length} ${t("selected")}`}</Txt>}
         </View>
+        <ServiceGrid skills={options?.skills ?? []} selected={skills} onToggle={(c) => setSkills(toggle(skills, c))} />
         <Label>{t("city")}</Label>
         <View style={s.chips}>
-          {cities.map((c) => <Chip key={c} label={c} on={city === c} onPress={() => { setCity(c); setZones([]); }} />)}
+          {cities.map((c) => <Chip key={c} label={c} on={city === c} onPress={() => setCity(c)} />)}
         </View>
-        {cityZones.length > 0 && (
-          <>
-            <Label>{t("pickAreas")}</Label>
-            <View style={s.chips}>
-              {cityZones.map((z) => <Chip key={z.id} label={`${z.name} · ${z.postal_code}`} on={zones.includes(z.id)} onPress={() => setZones(toggle(zones, z.id))} />)}
-            </View>
-          </>
-        )}
         <Field label={t("experienceMin")} icon="ribbon-outline" value={years} onChangeText={(v) => setYears(v.replace(/\D/g, "").slice(0, 2))} keyboardType="number-pad" />
         {years !== "" && !yearsOk ? <Notice tone="error" text={t("experienceTooLow")} /> : null}
-        <Notice tone="info" text={t("updateLater")} />
+        <Notice tone="info" icon="map-outline" text={t("areasAfterApproval")} />
       </Screen>
     );
   }

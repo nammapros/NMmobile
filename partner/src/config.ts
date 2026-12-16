@@ -1,7 +1,7 @@
 import Constants from "expo-constants";
 import { useSyncExternalStore } from "react";
 
-type Extra = { walletEnabled?: boolean; supportWhatsApp?: string };
+type Extra = { walletEnabled?: boolean; supportWhatsApp?: string; supportPhone?: string; supportEmail?: string; playStoreUrl?: string };
 const extra = (Constants.expoConfig?.extra ?? {}) as Extra;
 
 /**
@@ -21,5 +21,9 @@ export function useWalletEnabled() {
   return useSyncExternalStore((fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; }, walletEnabled, walletEnabled);
 }
 
-/** WhatsApp number (country code, no +) for "Contact Support". */
-export const SUPPORT_WHATSAPP = extra.supportWhatsApp ?? "917676076361";
+/** NammaPros customer care (app.json extra): WhatsApp (country code, no +), phone and email. */
+export const SUPPORT_WHATSAPP = extra.supportWhatsApp ?? "917845660306";
+export const SUPPORT_PHONE = extra.supportPhone ?? "+917845660306";
+export const SUPPORT_EMAIL = extra.supportEmail ?? "support@nammapros.com";
+/** The partner app's Play Store page, shared by "Invite partners". */
+export const PLAY_STORE_URL = extra.playStoreUrl ?? "https://play.google.com/store/apps/details?id=com.nammapros.partner";

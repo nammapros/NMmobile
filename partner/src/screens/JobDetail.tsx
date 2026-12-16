@@ -4,6 +4,7 @@ import { api, type CollectInfo, type Job, type JobAction } from "../api";
 import { useI18n } from "../i18n";
 import { pickImage, withRetry } from "../photos";
 import { PickSheet } from "../pickSheet";
+import { jobCompletedMaybeAskForReview } from "../rating";
 import { Button, Card, color, Field, H1, H2, Header, Icon, Label, LangToggle, Muted, Notice, Screen, Txt as Text, UploadTile, useBack } from "../ui";
 import { statusLabel, when } from "./Home";
 
@@ -122,7 +123,10 @@ export function JobDetail({ id, onBack }: { id: string; onBack: () => void }) {
           {job.status === "IN_PROGRESS" && (
             <Button title={t("jobCompletedBtn")} icon="checkmark-done" kind="ok" busy={busy} onPress={() =>
               confirm(t("jobCompletedBtn"), t("confirmComplete"), t("jobCompletedBtn"), t("cancel"),
-                () => void run(() => api.complete(id, { checklist: ["Job completed"], work_notes: "Job completed" })))} />
+                () => void run(async () => {
+                  await api.complete(id, { checklist: ["Job completed"], work_notes: "Job completed" });
+                  void jobCompletedMaybeAskForReview();  // Play's "Rate this app" pop-up, now and then
+                }))} />
           )}
           {job.status === "SERVICE_COMPLETED" && <Notice text={t("jobDone")} />}
           {collect && (job.status === "IN_PROGRESS" || job.status === "SERVICE_COMPLETED") && (

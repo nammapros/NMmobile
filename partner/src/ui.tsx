@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useRef } from "react";
 import {
-  ActivityIndicator, BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, BackHandler, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   type PressableProps, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -314,6 +314,39 @@ export function useBack(onBack: (() => void) | null) {
     });
     return () => sub.remove();
   }, [enabled]);
+}
+
+/**
+ * NammaPros-branded pop-up (instead of the phone's plain system alert): an icon badge, title, message and up to
+ * two pill buttons. tone "danger" shows a red badge for destructive questions.
+ */
+export function BrandDialog({ visible, icon, title, message, tone = "brand", confirm, cancel, onConfirm, onCancel, busy }: {
+  visible: boolean; icon: IconName; title: string; message: string; tone?: "brand" | "danger" | "ok";
+  confirm: string; cancel?: string; onConfirm: () => void; onCancel?: () => void; busy?: boolean;
+}) {
+  const tint = tone === "danger" ? color.err : tone === "ok" ? color.ok : color.wine;
+  const bg = tone === "danger" ? color.errBg : tone === "ok" ? color.okBg : color.rose;
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel ?? onConfirm}>
+      <View style={{ flex: 1, backgroundColor: "#1c1917a6", alignItems: "center", justifyContent: "center", padding: 24 }}>
+        <View accessibilityRole="alert" style={{ width: "100%", maxWidth: 380, backgroundColor: color.white, borderRadius: 24,
+          paddingHorizontal: 22, paddingTop: 26, paddingBottom: 18, gap: 10, alignItems: "center", overflow: "hidden" }}>
+          <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: 6, backgroundColor: color.wine }} />
+          <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: bg, alignItems: "center", justifyContent: "center" }}>
+            <Icon name={icon} size={32} tint={tint} />
+          </View>
+          <Logo height={20} />
+          <Txt style={{ fontSize: 19, fontWeight: "700", textAlign: "center" }}>{title}</Txt>
+          <Txt style={{ fontSize: 14, color: color.muted, textAlign: "center", lineHeight: 21 }}>{message}</Txt>
+          <View style={{ alignSelf: "stretch", gap: 4, marginTop: 8 }}>
+            <Button title={confirm} busy={busy} onPress={onConfirm}
+              style={tone === "danger" ? { backgroundColor: color.err, borderColor: color.err } : undefined} />
+            {cancel && onCancel ? <Button title={cancel} kind="ghost" onPress={onCancel} /> : null}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
 }
 
 export function Loading() {
