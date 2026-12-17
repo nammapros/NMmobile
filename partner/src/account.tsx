@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { Linking } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 import { api, PRIVACY_URL } from "./api";
 import { useI18n } from "./i18n";
-import { BrandDialog, Button, Notice } from "./ui";
+import { BrandDialog, Button, color, Icon, Notice, Txt, type IconName } from "./ui";
 
 /** Privacy policy link. Shown before sign-in too, as Play requires it to be reachable in the app. */
 export function PrivacyLink() {
@@ -59,16 +59,35 @@ export function useDeleteAccount() {
   return { confirmDelete: () => { setError(""); setStep("confirm"); }, busy, error, requested, dialogs };
 }
 
+function ActionRow({ icon, label, onPress, danger, first }: {
+  icon: IconName; label: string; onPress?: () => void; danger?: boolean; first?: boolean;
+}) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={!onPress}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, paddingHorizontal: 16,
+        borderTopWidth: first ? 0 : 1, borderColor: color.line, opacity: pressed ? 0.7 : 1 })}>
+      <Icon name={icon} size={20} tint={danger ? color.err : color.wine} />
+      <Txt style={{ flex: 1, fontSize: 15, color: danger ? color.err : color.ink }} numberOfLines={1}>{label}</Txt>
+      {onPress ? <Icon name="chevron-forward" size={18} tint={color.muted} /> : null}
+    </Pressable>
+  );
+}
+
+/** Privacy policy, sign-out and account deletion as one tidy card (onboarding and status screens). */
 export function AccountActions({ onSignOut }: { onSignOut: () => void }) {
   const { t } = useI18n();
   const { confirmDelete, busy, error, requested, dialogs } = useDeleteAccount();
   return (
     <>
-      <PrivacyLink />
+      <View style={{ backgroundColor: color.white, borderRadius: 18, borderWidth: 1, borderColor: color.line, overflow: "hidden" }}>
+        <ActionRow first icon="lock-closed-outline" label={t("privacy")} onPress={() => void Linking.openURL(PRIVACY_URL)} />
+        <ActionRow icon="log-out-outline" label={t("signOut")} onPress={onSignOut} />
+        {requested
+          ? <ActionRow icon="time-outline" label={t("deletePendingShort")} />
+          : <ActionRow icon="trash-outline" label={busy ? t("loading") : t("deleteAccount")} danger onPress={busy ? undefined : confirmDelete} />}
+      </View>
+      {requested && <Notice tone="warn" icon="mail-unread-outline" text={t("deletePending")} />}
       <Notice tone="error" text={error} />
-      {requested ? <Notice tone="warn" icon="time-outline" text={t("deletePending")} />
-        : <Button title={t("deleteAccount")} kind="ghost" busy={busy} onPress={confirmDelete} />}
-      <Button title={t("signOut")} kind="ghost" onPress={onSignOut} />
       {dialogs}
     </>
   );

@@ -5,7 +5,8 @@ import { useDeleteAccount } from "../account";
 import { AgreementModal } from "../agreementView";
 import { askNotificationPermission, registerForPush, useJobAlerts } from "../alerts";
 import { api, ApiError, PRIVACY_URL, type EarningsReport, type Job, type Offer, type Profile, type Wallet } from "../api";
-import { SUPPORT_EMAIL, SUPPORT_PHONE, SUPPORT_WHATSAPP, useWalletEnabled } from "../config";
+import { useWalletEnabled } from "../config";
+import { SupportCard } from "../supportCard";
 import { useI18n, type TextKey } from "../i18n";
 import {
   Button, Card, Chip, color, H1, H2, Header, Icon, Muted, Notice, s, StatCard, TabBar, Txt, type IconName, type Tab,
@@ -405,8 +406,8 @@ function SettingRow({ icon, label, value, onPress, danger }: { icon: IconName; l
     <Pressable accessibilityRole="button" onPress={onPress} disabled={!onPress}
       style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 13, opacity: pressed ? 0.7 : 1 })}>
       <Icon name={icon} size={21} tint={danger ? color.err : color.wine} />
-      <Txt style={{ flex: 1, fontSize: 15, color: danger ? color.err : color.ink }}>{label}</Txt>
-      {value ? <Txt style={{ fontSize: 13, color: color.muted }}>{value}</Txt> : null}
+      <Txt style={{ flex: 1, fontSize: 15, color: danger ? color.err : color.ink }} numberOfLines={1}>{label}</Txt>
+      {value ? <Txt style={{ fontSize: 13, color: color.muted, flexShrink: 1, maxWidth: "45%", textAlign: "right" }} numberOfLines={1}>{value}</Txt> : null}
       {onPress ? <Icon name="chevron-forward" size={18} tint={color.muted} /> : null}
     </Pressable>
   );
@@ -475,14 +476,7 @@ function ProfileTab({ profile, online, wallet, onOpenWallet, onSignOut, onPage }
         <SettingRow icon="lock-closed-outline" label={t("privacy")} onPress={() => void Linking.openURL(PRIVACY_URL)} />
       </Card>
 
-      <Txt style={{ fontWeight: "600", marginBottom: -4 }}>{t("customerCare")}</Txt>
-      <Card style={{ gap: 0, paddingVertical: 4 }}>
-        <SettingRow icon="call-outline" label={t("callSupport")} value={SUPPORT_PHONE.replace(/^\+91/, "+91 ")} onPress={() => void Linking.openURL(`tel:${SUPPORT_PHONE}`)} />
-        {divider}
-        <SettingRow icon="logo-whatsapp" label={t("contactSupport")} onPress={() => void Linking.openURL(`https://wa.me/${SUPPORT_WHATSAPP}`)} />
-        {divider}
-        <SettingRow icon="mail-outline" label={t("emailSupport")} value={SUPPORT_EMAIL} onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} />
-      </Card>
+      <SupportCard />
 
       <Card style={{ gap: 0, paddingVertical: 4 }}>
         <SettingRow icon="log-out-outline" label={t("signOut")} onPress={onSignOut} />

@@ -8,7 +8,8 @@ import { PickSheet } from "../pickSheet";
 import { useInAppPayment } from "../payment";
 import { DOC_SECTIONS, TileRow, type DocSlot } from "./Join";
 import { errorText } from "./Auth";
-import { SUPPORT_WHATSAPP, useWalletEnabled } from "../config";
+import { useWalletEnabled } from "../config";
+import { SupportCard } from "../supportCard";
 import { useI18n } from "../i18n";
 import { Badge, Button, Card, color, H1, Header, Icon, LangToggle, Muted, Notice, Screen, SuccessBurst, Tracker, Txt, useBack } from "../ui";
 
@@ -17,7 +18,6 @@ import { Badge, Button, Card, color, H1, Header, Icon, LangToggle, Muted, Notice
  * → Activated (admin switches on app access). Jobs open only after activation.
  */
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN")}`;
-const openSupport = () => void Linking.openURL(`https://wa.me/${SUPPORT_WHATSAPP}`).catch(() => undefined);
 
 type Common = { onRefresh: () => void; onSignOut: () => void; busy: boolean };
 
@@ -35,7 +35,7 @@ function Footer({ onRefresh, onSignOut, busy, support = true }: Common & { suppo
   return (
     <>
       <Button title={t("checkAgain")} kind="secondary" icon="refresh" busy={busy} onPress={onRefresh} />
-      {support && <Button title={t("contactSupport")} kind="ghost" icon="logo-whatsapp" onPress={openSupport} />}
+      {support && <SupportCard />}
       <AccountActions onSignOut={onSignOut} />
     </>
   );
@@ -52,7 +52,7 @@ export function ReviewScreen(props: Common & { note?: string }) {
       <Muted center>{t("underVerificationSub")}</Muted>
       <Tracker step={2} />
       <Notice tone="info" icon="notifications-outline" text={t("payAfterVerify")} />
-      <Button title={t("contactSupport")} icon="logo-whatsapp" onPress={openSupport} />
+      <SupportCard />
       <Footer {...props} support={false} />
     </Screen>
   );
@@ -123,7 +123,7 @@ export function LockedScreen({ note, ...props }: Common & { note: string }) {
       <Badge icon="lock-closed-outline" size={96} />
       <H1 center>{t("yourStatus")}</H1>
       <Muted center>{note}</Muted>
-      <Button title={t("contactSupport")} icon="logo-whatsapp" onPress={openSupport} />
+      <SupportCard />
       <Footer {...props} support={false} />
     </Screen>
   );
@@ -213,7 +213,7 @@ export function ResubmitScreen({ profile, ...props }: Common & { profile: Profil
           <TileRow slots={sec.slots} docs={docs} onTap={setSheet} />
         </View>
       ))}
-      <Button title={t("contactSupport")} kind="ghost" icon="logo-whatsapp" onPress={openSupport} />
+      <SupportCard />
       <AccountActions onSignOut={props.onSignOut} />
       <PickSheet title={sheet ? t(sheet.label) : ""} selfie={sheet?.selfie} visible={!!sheet}
         onPick={(camera) => sheet && void pick(sheet, camera)} onClose={() => setSheet(null)} />

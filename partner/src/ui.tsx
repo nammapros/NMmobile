@@ -145,9 +145,9 @@ export function Button({ title, kind = "primary", busy, style, icon, iconRight, 
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled, busy: !!busy }} {...rest} disabled={disabled}
       style={({ pressed }) => [s.btn, s[`btn_${kind}`], disabled && s.btnDisabled, pressed && !disabled && { opacity: 0.85 }, style]}>
       {busy ? <ActivityIndicator color={fg} /> : (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, maxWidth: "100%" }}>
           {icon ? <Icon name={icon} size={20} tint={fg} /> : null}
-          <Txt style={[s.btnText, { color: fg }]}>{title}</Txt>
+          <Txt style={[s.btnText, { color: fg, flexShrink: 1, textAlign: "center" }]} numberOfLines={2}>{title}</Txt>
           {iconRight ? <Icon name={iconRight} size={20} tint={fg} /> : null}
         </View>
       )}
