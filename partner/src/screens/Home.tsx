@@ -202,7 +202,7 @@ export function Home({ profile: initialProfile, onOpenJob, onOpenWallet, onSignO
     const back = () => setPage(null);
     return (
       <>
-        {page === "services" && <ServicesPage profile={profile} onBack={back} />}
+        {page === "services" && <ServicesPage profile={profile} onBack={back} onProfile={setProfile} />}
         {page === "areas" && <AreasPage profile={profile} onBack={back} onProfile={setProfile} />}
         {page === "invite" && <InvitePage profile={profile} onBack={back} />}
         {page === "notifications" && (

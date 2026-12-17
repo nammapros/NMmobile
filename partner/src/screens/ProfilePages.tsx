@@ -27,17 +27,41 @@ function Page({ title, onBack, children, onRefresh }: {
   );
 }
 
-/** Profile → My services: the services the partner chose to do, as icons, with "verified" ticks from the team. */
-export function ServicesPage({ profile, onBack }: { profile: Profile; onBack: () => void }) {
+/**
+ * Profile → My services: the services the partner does, with "verified" or "in review" from the team, and a grid
+ * to ask for more (POST technicians/me/skills/). New services get jobs only after the team verifies them; a request
+ * still in review can be withdrawn with ✕.
+ */
+export function ServicesPage({ profile, onBack, onProfile }: { profile: Profile; onBack: () => void; onProfile: (p: Profile) => void }) {
   const { t } = useI18n();
+  const [all, setAll] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState("");
+  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  useEffect(() => { api.joinOptions().then((o) => setAll(o.skills)).catch(() => setAll([])); }, []);
+
   const verified = profile.skills.filter((sk) => sk.is_verified).length;
+  const mine = new Set(profile.skills.map((sk) => sk.code));
+  const more = (all ?? []).filter((code) => !mine.has(code));
+
+  const change = async (code: string, add: boolean) => {
+    setBusy(code);
+    setMessage(null);
+    try {
+      onProfile(add ? await api.requestService(code) : await api.withdrawService(code));
+      setMessage({ tone: "ok", text: `${serviceName(code)}: ${t(add ? "serviceRequested" : "serviceWithdrawn")}` });
+    } catch (e) {
+      setMessage({ tone: "error", text: e instanceof Error ? e.message : t("retry") });
+    } finally {
+      setBusy("");
+    }
+  };
+
   return (
     <Page title={t("myServices")} onBack={onBack}>
       <H1>{t("myServices")}</H1>
       <Muted>{t("myServicesSub")}</Muted>
       {profile.skills.length === 0 ? <Notice tone="info" text={t("noServices")} /> : (
         <>
-          <ServiceGrid skills={profile.skills.map((sk) => sk.code)} />
           <Card style={{ gap: 0, paddingVertical: 4 }}>
             {profile.skills.map((sk, i) => (
               <View key={sk.id} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12,
@@ -53,13 +77,28 @@ export function ServicesPage({ profile, onBack }: { profile: Profile; onBack: ()
                     {sk.is_verified ? t("verifiedShort") : t("inReview")}
                   </Txt>
                 </View>
+                {!sk.is_verified && (
+                  <Pressable accessibilityRole="button" accessibilityLabel={`${t("remove")} ${serviceName(sk.code)}`} hitSlop={8}
+                    disabled={!!busy} onPress={() => void change(sk.code, false)}>
+                    <Icon name="close-circle-outline" size={22} tint={color.muted} />
+                  </Pressable>
+                )}
               </View>
             ))}
           </Card>
           <Muted>{`${verified} / ${profile.skills.length} ${t("servicesVerified")}`}</Muted>
         </>
       )}
-      <Notice tone="info" icon="logo-whatsapp" text={t("changeServicesHint")} />
+      {message && <Notice tone={message.tone} text={message.text} />}
+
+      <Txt style={{ fontWeight: "600", marginTop: 4 }}>{t("addService")}</Txt>
+      {all === null ? <Muted>{t("loading")}</Muted> : more.length === 0 ? <Muted>{t("allServicesAdded")}</Muted> : (
+        <>
+          <Muted>{t("addServiceHint")}</Muted>
+          <ServiceGrid skills={more} selected={busy ? [busy] : []} onToggle={(code) => { if (!busy) void change(code, true); }} />
+        </>
+      )}
+      <Notice tone="info" icon="information-circle-outline" text={t("changeServicesHint")} />
     </Page>
   );
 }

@@ -418,6 +418,10 @@ export const api = {
   zones: () => request<{ zones: Zone[] }>("/technicians/zones/"),
   /** Ask to work in these areas (the full list the partner wants); the team approves them. */
   requestAreas: (requested_zone_ids: string[]) => request<Profile>("/technicians/me/", "PATCH", { requested_zone_ids }),
+  /** Ask to add a service; it is "in review" until the team verifies it (no jobs for it before then). */
+  requestService: (code: string) => request<Profile>("/technicians/me/skills/", "POST", { code }),
+  /** Withdraw a service request that is still in review. */
+  withdrawService: (code: string) => request<Profile>(`/technicians/me/skills/${encodeURIComponent(code)}/`, "DELETE"),
   notifications: () => request<{ notifications: PartnerNotification[] }>("/technicians/notifications/"),
   referrals: () => request<Referrals>("/technicians/referrals/"),
 };
