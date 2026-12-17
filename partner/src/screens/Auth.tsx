@@ -5,7 +5,7 @@ import Svg, { Path } from "react-native-svg";
 import { PRIVACY_URL, api, sendPhoneCode, type CodeSent } from "../api";
 import { PhoneCodeError } from "../firebasePhoneTypes";
 import { useI18n } from "../i18n";
-import { Button, color, Field, H1, Header, Icon, LangToggle, Logo, Muted, Notice, Screen, Skyline, Txt, useBack } from "../ui";
+import { Button, color, Field, H1, Header, LangToggle, Logo, Muted, Notice, Screen, Skyline, Txt, useBack } from "../ui";
 
 /** Splash-style welcome: logo, tagline, the partners photo and a wine panel with Get Started. */
 export function Welcome({ onLogin, onJoin, expired }: { onLogin: () => void; onJoin: () => void; expired?: boolean }) {
@@ -37,12 +37,6 @@ export function Welcome({ onLogin, onJoin, expired }: { onLogin: () => void; onJ
           <Button title={t("getStarted")} kind="light" iconRight="arrow-forward" onPress={onJoin} style={{ alignSelf: "stretch", marginTop: 14 }} />
           <Pressable accessibilityRole="button" onPress={onLogin} style={{ paddingVertical: 12 }}>
             <Txt style={{ color: color.white, fontWeight: "600" }}>{t("alreadyPartner")}</Txt>
-          </Pressable>
-          {/* Play: the privacy policy must be reachable before signing in. */}
-          <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(PRIVACY_URL)} hitSlop={8}
-            style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 4 }}>
-            <Icon name="lock-closed-outline" size={13} tint="#f8d7dfcc" />
-            <Txt style={{ color: "#f8d7dfcc", fontSize: 12, textDecorationLine: "underline" }}>{t("privacy")}</Txt>
           </Pressable>
           <View style={{ height: 40 }} />
           <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 60 }}>
