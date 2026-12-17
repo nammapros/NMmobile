@@ -74,7 +74,7 @@ function ActionRow({ icon, label, onPress, danger, first }: {
 }
 
 /** Privacy policy, sign-out and account deletion as one tidy card (onboarding and status screens). */
-export function AccountActions({ onSignOut }: { onSignOut: () => void }) {
+export function AccountActions({ onSignOut, allowDelete = true }: { onSignOut: () => void; allowDelete?: boolean }) {
   const { t } = useI18n();
   const { confirmDelete, busy, error, requested, dialogs } = useDeleteAccount();
   return (
@@ -82,11 +82,11 @@ export function AccountActions({ onSignOut }: { onSignOut: () => void }) {
       <View style={{ backgroundColor: color.white, borderRadius: 18, borderWidth: 1, borderColor: color.line, overflow: "hidden" }}>
         <ActionRow first icon="lock-closed-outline" label={t("privacy")} onPress={() => void Linking.openURL(PRIVACY_URL)} />
         <ActionRow icon="log-out-outline" label={t("signOut")} onPress={onSignOut} />
-        {requested
+        {!allowDelete ? null : requested
           ? <ActionRow icon="time-outline" label={t("deletePendingShort")} />
           : <ActionRow icon="trash-outline" label={busy ? t("loading") : t("deleteAccount")} danger onPress={busy ? undefined : confirmDelete} />}
       </View>
-      {requested && <Notice tone="warn" icon="mail-unread-outline" text={t("deletePending")} />}
+      {allowDelete && requested && <Notice tone="warn" icon="mail-unread-outline" text={t("deletePending")} />}
       <Notice tone="error" text={error} />
       {dialogs}
     </>

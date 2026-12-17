@@ -8,6 +8,7 @@ import { registerForPush, setupNotifications } from "./src/alerts";
 import { api, ApiError, ensureRestoreKey, loadSession, onSessionExpired, restoreSession, signOut, type JoiningFee,
   type Profile } from "./src/api";
 import { I18nProvider } from "./src/i18n";
+import { OfflineBanner } from "./src/offlineBanner";
 import { Login, Welcome } from "./src/screens/Auth";
 import { Home } from "./src/screens/Home";
 import { JobDetail } from "./src/screens/JobDetail";
@@ -138,6 +139,7 @@ export default function App() {
       <I18nProvider>
         <StatusBar style="dark" />
         <Root />
+        <OfflineBanner />
       </I18nProvider>
     </SafeAreaProvider>
   );

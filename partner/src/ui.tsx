@@ -257,7 +257,9 @@ export function SuccessBurst({ size = 110 }: { size?: number }) {
 /** Submitted → Verified → Payment → Activated. step 5 = all done. */
 export function Tracker({ step }: { step: 1 | 2 | 3 | 4 | 5 }) {
   const { t } = useI18n();
+  // Finished steps say what happened ("Verified"); the current one says what is happening now ("Verifying").
   const names: TextKey[] = ["trackSubmitted", "trackVerified", "trackPayment", "trackActivated"];
+  const nowNames: TextKey[] = ["trackSubmitted", "trackVerifying", "trackPaymentDue", "trackActivating"];
   return (
     <View style={{ flexDirection: "row", marginVertical: 8 }}>
       {names.map((k, i) => {
@@ -270,7 +272,7 @@ export function Tracker({ step }: { step: 1 | 2 | 3 | 4 | 5 }) {
             <View style={[s.dot, done && { backgroundColor: color.ok, borderColor: color.ok }, now && { backgroundColor: color.wine, borderColor: color.wine }]}>
               <Icon name={done ? "checkmark" : now ? "time" : "ellipse-outline"} size={16} tint={done || now ? color.white : color.muted} />
             </View>
-            <Txt style={{ fontSize: 12, textAlign: "center", color: now || done ? color.ink : color.muted, fontWeight: now ? "600" : "400" }}>{t(k)}</Txt>
+            <Txt style={{ fontSize: 12, textAlign: "center", color: now || done ? color.ink : color.muted, fontWeight: now ? "600" : "400" }}>{t(now ? nowNames[i]! : k)}</Txt>
           </View>
         );
       })}
