@@ -30,13 +30,13 @@ function useRefreshOnReturn(onRefresh: () => void) {
   }, [onRefresh]);
 }
 
-function Footer({ onRefresh, onSignOut, busy, support = true, allowDelete = true }: Common & { support?: boolean; allowDelete?: boolean }) {
+function Footer({ onRefresh, onSignOut, busy, support = true, deleteAs = "row" }: Common & { support?: boolean; deleteAs?: "row" | "link" }) {
   const { t } = useI18n();
   return (
     <>
       <Button title={t("checkAgain")} kind="secondary" icon="refresh" busy={busy} onPress={onRefresh} />
       {support && <SupportCard />}
-      <AccountActions onSignOut={onSignOut} allowDelete={allowDelete} />
+      <AccountActions onSignOut={onSignOut} deleteAs={deleteAs} />
     </>
   );
 }
@@ -52,8 +52,8 @@ export function ReviewScreen(props: Common & { note?: string }) {
       <Muted center>{t("underVerificationSub")}</Muted>
       <Tracker step={2} />
       <Notice tone="info" icon="notifications-outline" text={t("payAfterVerify")} />
-      {/* While documents are being checked: no contact card and no delete option on this page. */}
-      <Footer {...props} support={false} allowDelete={false} />
+      {/* While documents are being checked: no contact card; deletion only as a small link (Play requires it). */}
+      <Footer {...props} support={false} deleteAs="link" />
     </Screen>
   );
 }

@@ -74,7 +74,9 @@ function ActionRow({ icon, label, onPress, danger, first }: {
 }
 
 /** Privacy policy, sign-out and account deletion as one tidy card (onboarding and status screens). */
-export function AccountActions({ onSignOut, allowDelete = true }: { onSignOut: () => void; allowDelete?: boolean }) {
+/** deleteAs "row": red row in the card (default). "link": a small quiet link under the card (Play still needs
+ *  in-app deletion to be reachable, but it should not stand out while documents are being checked). */
+export function AccountActions({ onSignOut, deleteAs = "row" }: { onSignOut: () => void; deleteAs?: "row" | "link" }) {
   const { t } = useI18n();
   const { confirmDelete, busy, error, requested, dialogs } = useDeleteAccount();
   return (
@@ -82,11 +84,16 @@ export function AccountActions({ onSignOut, allowDelete = true }: { onSignOut: (
       <View style={{ backgroundColor: color.white, borderRadius: 18, borderWidth: 1, borderColor: color.line, overflow: "hidden" }}>
         <ActionRow first icon="lock-closed-outline" label={t("privacy")} onPress={() => void Linking.openURL(PRIVACY_URL)} />
         <ActionRow icon="log-out-outline" label={t("signOut")} onPress={onSignOut} />
-        {!allowDelete ? null : requested
+        {deleteAs === "link" ? null : requested
           ? <ActionRow icon="time-outline" label={t("deletePendingShort")} />
           : <ActionRow icon="trash-outline" label={busy ? t("loading") : t("deleteAccount")} danger onPress={busy ? undefined : confirmDelete} />}
       </View>
-      {allowDelete && requested && <Notice tone="warn" icon="mail-unread-outline" text={t("deletePending")} />}
+      {deleteAs === "link" && !requested && (
+        <Pressable accessibilityRole="button" onPress={busy ? undefined : confirmDelete} hitSlop={8} style={{ alignSelf: "center", paddingVertical: 6 }}>
+          <Txt style={{ fontSize: 12, color: color.muted, textDecorationLine: "underline" }}>{t("deleteAccount")}</Txt>
+        </Pressable>
+      )}
+      {requested && <Notice tone="warn" icon="mail-unread-outline" text={t("deletePending")} />}
       <Notice tone="error" text={error} />
       {dialogs}
     </>
