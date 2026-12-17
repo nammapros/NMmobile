@@ -21,14 +21,17 @@ export function OfflineBanner() {
     const unsubscribe = NetInfo.addEventListener((net) => {
       // isInternetReachable is null while unknown: only a clear "no" counts as offline.
       const offline = net.isConnected === false || net.isInternetReachable === false;
-      if (timer) clearTimeout(timer);
       if (offline) {
+        if (timer) clearTimeout(timer);
+        timer = undefined;
         wasOffline.current = true;
         setState("offline");
       } else if (wasOffline.current) {
+        // Only the first "online" after an outage starts the timer; later online events must not cancel it,
+        // or "Back online" would stay on screen for good.
         wasOffline.current = false;
         setState("back");
-        timer = setTimeout(() => setState("online"), 2500);
+        timer = setTimeout(() => { timer = undefined; setState("online"); }, 2500);
       }
     });
     return () => { unsubscribe(); if (timer) clearTimeout(timer); };
