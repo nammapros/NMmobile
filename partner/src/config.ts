@@ -22,8 +22,8 @@ export function useWalletEnabled() {
 }
 
 /** NammaPros customer care (app.json extra): WhatsApp (country code, no +), phone and email. */
-export const SUPPORT_WHATSAPP = extra.supportWhatsApp ?? "917845660306";
-export const SUPPORT_PHONE = extra.supportPhone ?? "+917845660306";
+export const SUPPORT_WHATSAPP = extra.supportWhatsApp ?? "919944650306";
+export const SUPPORT_PHONE = extra.supportPhone ?? "+919944650306";
 export const SUPPORT_EMAIL = extra.supportEmail ?? "support@nammapros.com";
 /** The partner app's Play Store page, shared by "Invite partners". */
 export const PLAY_STORE_URL = extra.playStoreUrl ?? "https://play.google.com/store/apps/details?id=com.nammapros.partner";

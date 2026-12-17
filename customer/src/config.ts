@@ -20,8 +20,8 @@ const extra = (Constants.expoConfig?.extra ?? {}) as {
 
 /** Single source of truth for customer-support contact details (set in app.json `extra.support`). */
 export const SUPPORT: SupportConfig = {
-  phone: extra.support?.phone ?? "+917845660306",
-  whatsapp: extra.support?.whatsapp ?? "917845660306",
+  phone: extra.support?.phone ?? "+919944650306",
+  whatsapp: extra.support?.whatsapp ?? "919944650306",
   email: extra.support?.email ?? "support@nammapros.com",
 };
 

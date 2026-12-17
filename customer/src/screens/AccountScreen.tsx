@@ -684,7 +684,7 @@ const ABOUT_PARAGRAPHS = [
   "NammaPros (\"Namma\" means \"our\" in Tamil) is a home-services platform. You book a service at a clear price, and we assign a checked, independent professional near you. We currently serve Chennai, Tamil Nadu; enter your PIN code when booking to see whether we serve your address and which services are available there.",
   "You can book AC, refrigerator, washing machine, microwave, TV, geyser, water purifier, dishwasher and chimney service and repair; electrician, plumber and carpenter work; CCTV; sofa, kitchen, full-house and water-tank cleaning; and mosquito nets.",
   "Services are done by independent, self-employed partners, not NammaPros employees. Before a partner can take jobs, our team checks their Aadhaar and PAN against a live photo, an address proof, and at least 3 years of experience. We do not currently do police verification.",
-  "Every service has a 30-day rework warranty. Need help or want to complain? Call or WhatsApp +91 78456 60306 or email support@nammapros.com. We acknowledge within 48 hours and decide within 7 business days. Full details: nammapros.com/about.",
+  "Every service has a 30-day rework warranty. Need help or want to complain? Call or WhatsApp +91 99446 50306 or email support@nammapros.com. We acknowledge within 48 hours and decide within 7 business days. Full details: nammapros.com/about.",
 ];
 
 const styles = StyleSheet.create({

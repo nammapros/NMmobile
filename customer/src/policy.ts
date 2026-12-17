@@ -130,7 +130,7 @@ export function policySections(t: CancellationTerms): PolicySection[] {
     {
       title: "10. Contact & your rights",
       points: [
-        "Customer care: +91 78456 60306 or support@nammapros.com.",
+        "Customer care: +91 99446 50306 or support@nammapros.com.",
         "Never share your UPI PIN, card PIN, password or OTP with anyone claiming to process a refund.",
         "Nothing in this policy limits your rights under the Consumer Protection Act, 2019. You can approach the consumer commission or the National Consumer Helpline (1915) at any time.",
       ],
