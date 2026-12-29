@@ -4,6 +4,8 @@ Central repository for NammaPros mobile applications:
 - **Customer App** (`customer/`): On-demand home services booking app for customers across Chennai & Coimbatore.
 - **Partner App** (`partner/`): Job dispatcher, earnings tracker, and fulfillment app for service professionals and technicians.
 
+> **New here? Read the [developer handbook](docs/README.md).** It covers both apps, the backend, website, admin panel, releases and handover.
+
 ---
 
 ## 📁 Repository Structure
